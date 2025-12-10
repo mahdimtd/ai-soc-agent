@@ -1,11 +1,12 @@
 {
-  "last_poll_time": "2025-12-10T09:46:39.273017+00:00",
+  "last_poll_time": "2025-12-10T11:40:52.900946+00:00",
   "processed_alert_ids": [
-    "unknown"
+    "unknown",
+    null
   ],
   "stats": {
-    "total_processed": 1,
-    "last_error": "'AlertPoller' object has no attribute 'display_tz'",
-    "last_successful_poll": "2025-12-10T09:46:39.273449+00:00"
+    "total_processed": 2,
+    "last_error": "StateManager.update_stats() got an unexpected keyword argument 'processed_count'",
+    "last_successful_poll": "2025-12-10T11:40:52.901318+00:00"
   }
 }
