@@ -1,12 +1,14 @@
 {
-  "last_poll_time": "2025-12-10T11:40:52.900946+00:00",
+  "last_poll_time": "2025-12-10T12:21:32.455857+00:00",
   "processed_alert_ids": [
     "unknown",
-    null
+    null,
+    "unknown-id-My First Rule",
+    "unknown-id-Honeypot File Changed"
   ],
   "stats": {
-    "total_processed": 2,
+    "total_processed": 4,
     "last_error": "StateManager.update_stats() got an unexpected keyword argument 'processed_count'",
-    "last_successful_poll": "2025-12-10T11:40:52.901318+00:00"
+    "last_successful_poll": "2025-12-10T12:21:32.456183+00:00"
   }
 }
