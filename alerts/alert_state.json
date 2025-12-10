@@ -1,0 +1,11 @@
+{
+  "last_poll_time": "2025-12-10T09:46:39.273017+00:00",
+  "processed_alert_ids": [
+    "unknown"
+  ],
+  "stats": {
+    "total_processed": 1,
+    "last_error": "'AlertPoller' object has no attribute 'display_tz'",
+    "last_successful_poll": "2025-12-10T09:46:39.273449+00:00"
+  }
+}
