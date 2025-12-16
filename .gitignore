@@ -1,3 +1,25 @@
 env
 *.env
 .env
+# Jupter Notebook checkpoints
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# Python cache and temp files
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+
+
+# State files
+alert_state.json
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# IDE files
+.vscode/
+.idea/
