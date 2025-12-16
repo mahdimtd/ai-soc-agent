@@ -2,7 +2,8 @@ from apscheduler.schedulers.background import BackgroundScheduler
 import logging
 import time
 import pytz
-from typing import List, Dict
+import json
+from typing import Dict
 
 # Relative imports - important!
 from .config import Config
@@ -75,12 +76,39 @@ class AlertPoller:
             logger.error(f"Error during polling cycle: {e}", exc_info=True)
             self.state_manager.update_stats(error=str(e))
 
+    def prepare_alert_for_agent(self, raw_alert: Dict) -> str:
+        """Convert raw Elasticsearch alert to clean, pretty-printed JSON string for LLM"""
+        # Sort keys for consistent order (helps LLM understand structure better)
+        return json.dumps(raw_alert, indent=2, ensure_ascii=False, sort_keys=True)
+
     def process_alert_with_agent(self, alert_data: Dict, alert_id: str):
-        """Placeholder for sending alert to AI agent"""
+        """Send alert to AI agent for analysis"""
         try:
-            logger.info(f"Sending alert {alert_id} to AI agent for analysis")
-            # TODO: Implement integration with AI agent here
+            logger.info(f"Sending alert {alert_id} to agent...")
+            
+            # Prepare clean JSON string
+            clean_json = self.prepare_alert_for_agent(alert_data)
+            
+            # Log the formatted alert for debugging
+            logger.info("=== RAW ALERT CONTENT START ===")
+            logger.info(clean_json)
+            logger.info("=== RAW ALERT CONTENT END ===")
+            
+            # TODO: Implement HTTP POST to agent API endpoint here
+            # Example:
+            # import requests
+            # response = requests.post(
+            #     self.config.AGENT_ENDPOINT,
+            #     json={
+            #         "alert_id": alert_id,
+            #         "alert_json": clean_json,
+            #         "timestamp": datetime.utcnow().isoformat()
+            #     },
+            #     timeout=30
+            # )
+            
             pass
+            
         except Exception as e:
             logger.error(f"Failed to process alert {alert_id} with agent: {e}")
 
@@ -103,6 +131,7 @@ class AlertPoller:
 
         self.scheduler.start()
         logger.info("Scheduler started and running in background")
+
 
 if __name__ == "__main__":
     poller = AlertPoller()
