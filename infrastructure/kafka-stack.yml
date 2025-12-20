@@ -1,5 +1,163 @@
 services:
   # ==========================================
+  # Generate Kafka SSL Certificates
+  # ==========================================
+  generate-kafka-ssl:
+    image: eclipse-temurin:11-jre
+    container_name: generate_kafka_ssl
+    volumes:
+      - ./certs:/certs
+    environment:
+      - KEYSTORE_PASSWORD=${KAFKA_SSL_KEYSTORE_PASSWORD:-changeit}
+      - TRUSTSTORE_PASSWORD=${KAFKA_SSL_TRUSTSTORE_PASSWORD:-changeit}
+      - KEY_PASSWORD=${KAFKA_SSL_KEY_PASSWORD:-changeit}
+    command:
+      - bash
+      - -c
+      - |
+        echo "==== Checking for existing Kafka certificates ====";
+        if [ -f "/certs/kafka.server.keystore.jks" ]; then
+          echo "Kafka certificates already exist, skipping generation";
+        else
+          echo "==== Generating Kafka SSL Certificates ====";
+          
+          cd /certs;
+          
+          echo "Generating CA certificate...";
+          keytool -genkeypair \
+            -alias ca \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 365 \
+            -keystore ca.keystore.jks \
+            -storepass ${KEYSTORE_PASSWORD} \
+            -keypass ${KEY_PASSWORD} \
+            -dname "CN=Kafka-CA, OU=DevOps, O=YourOrg, L=Tehran, ST=Tehran, C=IR" \
+            -ext bc=ca:true;
+          
+          keytool -exportcert \
+            -alias ca \
+            -keystore ca.keystore.jks \
+            -storepass ${KEYSTORE_PASSWORD} \
+            -file kafka-ca.crt \
+            -rfc;
+          
+          echo "Generating Kafka broker keystore...";
+          keytool -genkeypair \
+            -alias kafka \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 365 \
+            -keystore kafka.server.keystore.jks \
+            -storepass ${KEYSTORE_PASSWORD} \
+            -keypass ${KEY_PASSWORD} \
+            -dname "CN=kafka, OU=DevOps, O=YourOrg, L=Tehran, ST=Tehran, C=IR" \
+            -ext SAN=DNS:kafka,DNS:kafka-kraft,DNS:localhost,IP:127.0.0.1;
+          
+          keytool -certreq \
+            -alias kafka \
+            -keystore kafka.server.keystore.jks \
+            -storepass ${KEYSTORE_PASSWORD} \
+            -keypass ${KEY_PASSWORD} \
+            -file kafka.csr;
+          
+          keytool -gencert \
+            -alias ca \
+            -keystore ca.keystore.jks \
+            -storepass ${KEYSTORE_PASSWORD} \
+            -infile kafka.csr \
+            -outfile kafka-signed.crt \
+            -ext SAN=DNS:kafka,DNS:kafka-kraft,DNS:localhost,IP:127.0.0.1 \
+            -validity 365;
+          
+          keytool -importcert \
+            -alias ca \
+            -file kafka-ca.crt \
+            -keystore kafka.server.keystore.jks \
+            -storepass ${KEYSTORE_PASSWORD} \
+            -keypass ${KEY_PASSWORD} \
+            -noprompt;
+          
+          keytool -importcert \
+            -alias kafka \
+            -file kafka-signed.crt \
+            -keystore kafka.server.keystore.jks \
+            -storepass ${KEYSTORE_PASSWORD} \
+            -keypass ${KEY_PASSWORD} \
+            -noprompt;
+          
+          echo "Generating Kafka truststore...";
+          keytool -importcert \
+            -alias ca \
+            -file kafka-ca.crt \
+            -keystore kafka.server.truststore.jks \
+            -storepass ${TRUSTSTORE_PASSWORD} \
+            -noprompt;
+          
+          echo "Generating Kafka client keystore...";
+          keytool -genkeypair \
+            -alias kafka-client \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 365 \
+            -keystore kafka.client.keystore.jks \
+            -storepass ${KEYSTORE_PASSWORD} \
+            -keypass ${KEY_PASSWORD} \
+            -dname "CN=kafka-client, OU=DevOps, O=YourOrg, L=Tehran, ST=Tehran, C=IR";
+          
+          keytool -certreq \
+            -alias kafka-client \
+            -keystore kafka.client.keystore.jks \
+            -storepass ${KEYSTORE_PASSWORD} \
+            -keypass ${KEY_PASSWORD} \
+            -file kafka-client.csr;
+          
+          keytool -gencert \
+            -alias ca \
+            -keystore ca.keystore.jks \
+            -storepass ${KEYSTORE_PASSWORD} \
+            -infile kafka-client.csr \
+            -outfile kafka-client-signed.crt \
+            -validity 365;
+          
+          keytool -importcert \
+            -alias ca \
+            -file kafka-ca.crt \
+            -keystore kafka.client.keystore.jks \
+            -storepass ${KEYSTORE_PASSWORD} \
+            -keypass ${KEY_PASSWORD} \
+            -noprompt;
+          
+          keytool -importcert \
+            -alias kafka-client \
+            -file kafka-client-signed.crt \
+            -keystore kafka.client.keystore.jks \
+            -storepass ${KEYSTORE_PASSWORD} \
+            -keypass ${KEY_PASSWORD} \
+            -noprompt;
+          
+          keytool -importcert \
+            -alias ca \
+            -file kafka-ca.crt \
+            -keystore kafka.client.truststore.jks \
+            -storepass ${TRUSTSTORE_PASSWORD} \
+            -noprompt;
+          
+          echo "Creating credentials files...";
+          echo "${KEYSTORE_PASSWORD}" > keystore_creds;
+          echo "${KEY_PASSWORD}" > key_creds;
+          echo "${TRUSTSTORE_PASSWORD}" > truststore_creds;
+          
+          chmod 644 *.jks *.crt *_creds;
+          chmod 600 *.key 2>/dev/null || true;
+          
+          rm -f *.csr ca.keystore.jks *-signed.crt;
+          
+          echo "Kafka SSL certificates generated successfully";
+          ls -la /certs/;
+        fi
+
+  # ==========================================
   # Kafka Broker (KRaft Mode - Without Zookeeper)
   # ==========================================
   kafka:
@@ -8,11 +166,14 @@ services:
     hostname: kafka
     restart: unless-stopped
 
+    depends_on:
+      generate-kafka-ssl:
+        condition: service_completed_successfully
+
     ports:
-      # Host listener - for local system connections
       - "${KAFKA_HOST_PORT:-9092}:9092"
-      # External listener - for external connections (optional)
       - "${KAFKA_EXTERNAL_PORT:-9094}:9094"
+      - "9095:9095"
 
     environment:
       # ===== KRaft Configuration =====
@@ -25,16 +186,21 @@ services:
       KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
 
       # ===== Listeners Configuration =====
-      # PLAINTEXT: Docker internal communication
-      # HOST: Connection from localhost
-      # EXTERNAL: External connections (for production)
-      KAFKA_LISTENERS: "PLAINTEXT://kafka:9091,CONTROLLER://kafka:9093,HOST://0.0.0.0:9092,EXTERNAL://0.0.0.0:9094"
-      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9091,HOST://${KAFKA_ADVERTISED_HOST:-localhost}:9092,EXTERNAL://${KAFKA_EXTERNAL_HOST:-localhost}:9094"
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,HOST:PLAINTEXT,EXTERNAL:PLAINTEXT"
+      KAFKA_LISTENERS: "PLAINTEXT://kafka:9091,CONTROLLER://kafka:9093,HOST://0.0.0.0:9092,SSL://0.0.0.0:9095"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9091,HOST://${KAFKA_ADVERTISED_HOST:-localhost}:9092,SSL://${KAFKA_ADVERTISED_HOST:-localhost}:9095"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,HOST:PLAINTEXT,SSL:SSL"
       KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
 
+      # ===== SSL Configuration =====
+      KAFKA_SSL_KEYSTORE_FILENAME: "kafka.server.keystore.jks"
+      KAFKA_SSL_KEYSTORE_CREDENTIALS: "keystore_creds"
+      KAFKA_SSL_KEY_CREDENTIALS: "key_creds"
+      KAFKA_SSL_TRUSTSTORE_FILENAME: "kafka.server.truststore.jks"
+      KAFKA_SSL_TRUSTSTORE_CREDENTIALS: "truststore_creds"
+      KAFKA_SSL_CLIENT_AUTH: "none"
+      KAFKA_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: ""
+
       # ===== Replication Settings =====
-      # For dev: 1, for production: 3
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "${KAFKA_REPLICATION_FACTOR:-1}"
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "${KAFKA_REPLICATION_FACTOR:-1}"
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "${KAFKA_MIN_ISR:-1}"
@@ -71,6 +237,7 @@ services:
 
     volumes:
       - kafka-data:/var/lib/kafka/data
+      - ./certs:/etc/kafka/secrets:ro
 
     healthcheck:
       test:
@@ -128,6 +295,11 @@ services:
       CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: "false"
       CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
 
+      # ===== SSL Configuration =====
+      CONNECT_SECURITY_PROTOCOL: "PLAINTEXT"
+      CONNECT_PRODUCER_SECURITY_PROTOCOL: "PLAINTEXT"
+      CONNECT_CONSUMER_SECURITY_PROTOCOL: "PLAINTEXT"
+
       # ===== Plugin Path =====
       CONNECT_PLUGIN_PATH: "/usr/share/java,/usr/share/confluent-hub-components"
 
@@ -143,7 +315,6 @@ services:
       kafka:
         condition: service_healthy
 
-    # Install Elasticsearch Source Connector on startup
     command:
       - bash
       - -c
@@ -198,10 +369,10 @@ services:
       # ===== Performance =====
       SERVER_MAX_HTTP_REQUEST_SIZE: "20MB"
 
-      # ===== Authentication (Optional - Enable for production) =====
-      # AUTH_TYPE: "LOGIN_FORM"
-      # SPRING_SECURITY_USER_NAME: "admin"
-      # SPRING_SECURITY_USER_PASSWORD: "admin123"
+      # ===== Authentication =====
+      AUTH_TYPE: "LOGIN_FORM"
+      SPRING_SECURITY_USER_NAME: "${KAFKA_UI_USERNAME:-admin}"
+      SPRING_SECURITY_USER_PASSWORD: "${KAFKA_UI_PASSWORD:-admin123}"
 
     depends_on:
       kafka:
