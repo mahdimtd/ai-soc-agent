@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 # load_dotenv()
 
 # Put your Cerebras API key here
-CEREBRAS_API_KEY = "csk-c2fh4mn34r8ne6kht94etve93dc3wt2cpdfejnyt8ejcrj6r"  # CHANGE THIS
+CEREBRAS_API_KEY = ""  # CHANGE THIS
 
 # Initialize the LLM with Cerebras
 llm = ChatCerebras(
