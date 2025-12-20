@@ -1,0 +1,4 @@
+networks:
+  ai-soc-agent:
+    driver: bridge
+    name: ai-soc-agent
