@@ -4,6 +4,14 @@ import time
 import pytz
 import json
 from typing import Dict
+import sys
+from pathlib import Path
+
+# Add agent folder to Python path (NOT the .py file!)
+agent_folder = Path(__file__).parent.parent / 'agent'
+sys.path.insert(0, str(agent_folder))
+
+from soc_agent import analyze_alert
 
 # Relative imports - important!
 from .config import Config
@@ -81,36 +89,51 @@ class AlertPoller:
         # Sort keys for consistent order (helps LLM understand structure better)
         return json.dumps(raw_alert, indent=2, ensure_ascii=False, sort_keys=True)
 
+    # def process_alert_with_agent(self, alert_data: Dict, alert_id: str):
+    #     """Send alert to AI agent for analysis"""
+    #     try:
+    #         logger.info(f"Sending alert {alert_id} to agent...")
+            
+    #         # Prepare clean JSON string
+    #         clean_json = self.prepare_alert_for_agent(alert_data)
+            
+    #         # Log the formatted alert for debugging
+    #         logger.info("=== RAW ALERT CONTENT START ===")
+    #         logger.info(clean_json)
+    #         logger.info("=== RAW ALERT CONTENT END ===")
+            
+    #         # TODO: Implement HTTP POST to agent API endpoint here
+    #         # Example:
+    #         # import requests
+    #         # response = requests.post(
+    #         #     self.config.AGENT_ENDPOINT,
+    #         #     json={
+    #         #         "alert_id": alert_id,
+    #         #         "alert_json": clean_json,
+    #         #         "timestamp": datetime.utcnow().isoformat()
+    #         #     },
+    #         #     timeout=30
+    #         # )
+            
+    #         pass
+            
+    #     except Exception as e:
+    #         logger.error(f"Failed to process alert {alert_id} with agent: {e}")
     def process_alert_with_agent(self, alert_data: Dict, alert_id: str):
         """Send alert to AI agent for analysis"""
         try:
             logger.info(f"Sending alert {alert_id} to agent...")
             
-            # Prepare clean JSON string
             clean_json = self.prepare_alert_for_agent(alert_data)
             
-            # Log the formatted alert for debugging
-            logger.info("=== RAW ALERT CONTENT START ===")
-            logger.info(clean_json)
-            logger.info("=== RAW ALERT CONTENT END ===")
+            # Call agent directly
+            result = analyze_alert(clean_json)
             
-            # TODO: Implement HTTP POST to agent API endpoint here
-            # Example:
-            # import requests
-            # response = requests.post(
-            #     self.config.AGENT_ENDPOINT,
-            #     json={
-            #         "alert_id": alert_id,
-            #         "alert_json": clean_json,
-            #         "timestamp": datetime.utcnow().isoformat()
-            #     },
-            #     timeout=30
-            # )
-            
-            pass
+            logger.info(f"Agent response: {result}")
             
         except Exception as e:
             logger.error(f"Failed to process alert {alert_id} with agent: {e}")
+            
 
     def start(self):
         """Start the background scheduler and run initial poll"""
