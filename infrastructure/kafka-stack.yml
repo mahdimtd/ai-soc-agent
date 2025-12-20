@@ -320,7 +320,7 @@ services:
       - -c
       - |
         echo "Installing Elasticsearch Source Connector..."
-        confluent-hub install --no-prompt dariobalinzo/kafka-connect-elasticsearch-source:1.6
+        confluent-hub install --no-prompt dariobalinzo/kafka-connect-elasticsearch-source:1.5.5
         echo "Starting Kafka Connect..."
         /etc/confluent/docker/run
 
