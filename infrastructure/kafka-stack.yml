@@ -186,19 +186,25 @@ services:
       KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
 
       # ===== Listeners Configuration =====
-      KAFKA_LISTENERS: "PLAINTEXT://kafka:9091,CONTROLLER://kafka:9093,HOST://0.0.0.0:9092,SSL://0.0.0.0:9095"
-      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9091,HOST://${KAFKA_ADVERTISED_HOST:-localhost}:9092,SSL://${KAFKA_ADVERTISED_HOST:-localhost}:9095"
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,HOST:PLAINTEXT,SSL:SSL"
-      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_LISTENERS: "SSL://kafka:9091,CONTROLLER://kafka:9093,HOST://0.0.0.0:9092,EXTERNAL://0.0.0.0:9095"
+      KAFKA_ADVERTISED_LISTENERS: "SSL://kafka:9091,HOST://${KAFKA_ADVERTISED_HOST:-localhost}:9092,EXTERNAL://${KAFKA_ADVERTISED_HOST:-localhost}:9095"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,SSL:SSL,HOST:PLAINTEXT,EXTERNAL:SSL"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "SSL"
 
       # ===== SSL Configuration =====
       KAFKA_SSL_KEYSTORE_FILENAME: "kafka.server.keystore.jks"
+      KAFKA_SSL_KEYSTORE_LOCATION: "/etc/kafka/secrets/kafka.server.keystore.jks"
       KAFKA_SSL_KEYSTORE_CREDENTIALS: "keystore_creds"
+      KAFKA_SSL_KEYSTORE_PASSWORD: "${KAFKA_SSL_KEYSTORE_PASSWORD:-changeit}"
       KAFKA_SSL_KEY_CREDENTIALS: "key_creds"
+      KAFKA_SSL_KEY_PASSWORD: "${KAFKA_SSL_KEY_PASSWORD:-changeit}"
       KAFKA_SSL_TRUSTSTORE_FILENAME: "kafka.server.truststore.jks"
+      KAFKA_SSL_TRUSTSTORE_LOCATION: "/etc/kafka/secrets/kafka.server.truststore.jks"
+      KAFKA_SSL_TRUSTSTORE_PASSWORD: "${KAFKA_SSL_TRUSTSTORE_PASSWORD:-changeit}"
       KAFKA_SSL_TRUSTSTORE_CREDENTIALS: "truststore_creds"
       KAFKA_SSL_CLIENT_AUTH: "none"
       KAFKA_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: ""
+
 
       # ===== Replication Settings =====
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "${KAFKA_REPLICATION_FACTOR:-1}"
@@ -273,7 +279,7 @@ services:
 
     environment:
       # ===== Bootstrap Configuration =====
-      CONNECT_BOOTSTRAP_SERVERS: "kafka:9091"
+      CONNECT_BOOTSTRAP_SERVERS: "kafka:9095"
       CONNECT_REST_ADVERTISED_HOST_NAME: "kafka-connect"
       CONNECT_REST_PORT: "8083"
 
@@ -296,9 +302,31 @@ services:
       CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
 
       # ===== SSL Configuration =====
-      CONNECT_SECURITY_PROTOCOL: "PLAINTEXT"
-      CONNECT_PRODUCER_SECURITY_PROTOCOL: "PLAINTEXT"
-      CONNECT_CONSUMER_SECURITY_PROTOCOL: "PLAINTEXT"
+      CONNECT_SECURITY_PROTOCOL: "SSL"
+      CONNECT_SSL_TRUSTSTORE_LOCATION: "/etc/kafka/secrets/kafka.client.truststore.jks"
+      CONNECT_SSL_TRUSTSTORE_PASSWORD: "${KAFKA_SSL_TRUSTSTORE_PASSWORD:-changeit}"
+      CONNECT_SSL_KEYSTORE_LOCATION: "/etc/kafka/secrets/kafka.client.keystore.jks"
+      CONNECT_SSL_KEYSTORE_PASSWORD: "${KAFKA_SSL_KEYSTORE_PASSWORD:-changeit}"
+      CONNECT_SSL_KEY_PASSWORD: "${KAFKA_SSL_KEY_PASSWORD:-changeit}"
+      CONNECT_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: ""
+      
+      # ===== SSL for Producer =====
+      CONNECT_PRODUCER_SECURITY_PROTOCOL: "SSL"
+      CONNECT_PRODUCER_SSL_TRUSTSTORE_LOCATION: "/etc/kafka/secrets/kafka.client.truststore.jks"
+      CONNECT_PRODUCER_SSL_TRUSTSTORE_PASSWORD: "${KAFKA_SSL_TRUSTSTORE_PASSWORD:-changeit}"
+      CONNECT_PRODUCER_SSL_KEYSTORE_LOCATION: "/etc/kafka/secrets/kafka.client.keystore.jks"
+      CONNECT_PRODUCER_SSL_KEYSTORE_PASSWORD: "${KAFKA_SSL_KEYSTORE_PASSWORD:-changeit}"
+      CONNECT_PRODUCER_SSL_KEY_PASSWORD: "${KAFKA_SSL_KEY_PASSWORD:-changeit}"
+      CONNECT_PRODUCER_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: ""
+      
+      # ===== SSL for Consumer =====
+      CONNECT_CONSUMER_SECURITY_PROTOCOL: "SSL"
+      CONNECT_CONSUMER_SSL_TRUSTSTORE_LOCATION: "/etc/kafka/secrets/kafka.client.truststore.jks"
+      CONNECT_CONSUMER_SSL_TRUSTSTORE_PASSWORD: "${KAFKA_SSL_TRUSTSTORE_PASSWORD:-changeit}"
+      CONNECT_CONSUMER_SSL_KEYSTORE_LOCATION: "/etc/kafka/secrets/kafka.client.keystore.jks"
+      CONNECT_CONSUMER_SSL_KEYSTORE_PASSWORD: "${KAFKA_SSL_KEYSTORE_PASSWORD:-changeit}"
+      CONNECT_CONSUMER_SSL_KEY_PASSWORD: "${KAFKA_SSL_KEY_PASSWORD:-changeit}"
+      CONNECT_CONSUMER_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: ""
 
       # ===== Plugin Path =====
       CONNECT_PLUGIN_PATH: "/usr/share/java,/usr/share/confluent-hub-components"
@@ -309,6 +337,7 @@ services:
 
     volumes:
       - kafka-connect-data:/data
+      - ./certs:/etc/kafka/secrets:ro
       - ./certs:/usr/share/elasticsearch/certs/:ro
 
     depends_on:
@@ -357,6 +386,11 @@ services:
       KAFKA_CLUSTERS_0_NAME: "${KAFKA_UI_CLUSTER_NAME:-local}"
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: "kafka:9091"
 
+      # ===== SSL Configuration =====
+      KAFKA_CLUSTERS_0_PROPERTIES_SECURITY_PROTOCOL: "SSL"
+      KAFKA_CLUSTERS_0_PROPERTIES_SSL_TRUSTSTORE_LOCATION: "/etc/kafka/secrets/kafka.client.truststore.jks"
+      KAFKA_CLUSTERS_0_PROPERTIES_SSL_TRUSTSTORE_PASSWORD: "${KAFKA_SSL_TRUSTSTORE_PASSWORD:-changeit}"
+
       # ===== Kafka Connect Integration =====
       KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: "kafka-connect"
       KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: "http://kafka-connect:8083"
@@ -366,6 +400,11 @@ services:
       KAFKA_CLUSTERS_0_AUDIT_TOPICAUDITENABLED: "true"
       KAFKA_CLUSTERS_0_AUDIT_CONSOLEAUDITENABLED: "true"
 
+      SERVER_SSL_ENABLED: "true"
+      SERVER_SSL_KEY_STORE: "/etc/kafka/secrets/kafka.client.keystore.jks"
+      SERVER_SSL_KEY_STORE_PASSWORD: "${KAFKA_SSL_KEYSTORE_PASSWORD:-changeit}"
+      SERVER_SSL_KEY_PASSWORD: "${KAFKA_SSL_KEY_PASSWORD:-changeit}"
+
       # ===== Performance =====
       SERVER_MAX_HTTP_REQUEST_SIZE: "20MB"
 
@@ -373,6 +412,9 @@ services:
       AUTH_TYPE: "LOGIN_FORM"
       SPRING_SECURITY_USER_NAME: "${KAFKA_UI_USERNAME:-admin}"
       SPRING_SECURITY_USER_PASSWORD: "${KAFKA_UI_PASSWORD:-admin123}"
+
+    volumes:
+      - ./certs:/etc/kafka/secrets:ro
 
     depends_on:
       kafka:
@@ -384,7 +426,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "wget --no-verbose --tries=1 --spider http://localhost:8080/actuator/health || exit 1",
+          "wget --no-verbose --tries=1 --spider https://localhost:8080/actuator/health || exit 1",
         ]
       interval: 30s
       timeout: 10s
