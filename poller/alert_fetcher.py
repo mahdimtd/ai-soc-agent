@@ -1,7 +1,7 @@
 from elasticsearch import Elasticsearch
 from typing import List, Dict, Optional
 import logging
-from .config import Config
+from config import Config
 # Setup logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

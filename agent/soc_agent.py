@@ -1,29 +1,58 @@
-from typing import Dict, Optional, TypedDict, Annotated, Literal
+#!/usr/bin/env python
+# coding: utf-8
+
+# In[1]:
+
+
+from elasticsearch import Elasticsearch
+from typing import List,TypedDict,Optional,Annotated,Dict,Any
 from langchain_core.messages import AnyMessage, SystemMessage, HumanMessage, AIMessage
 from langgraph.graph.message import add_messages
-from langgraph.graph import StateGraph, START, END
-from langgraph.prebuilt import ToolNode, tools_condition
-from langchain_cerebras import ChatCerebras
-from langchain_mcp_adapters.client import MultiServerMCPClient
-from dotenv import load_dotenv
+from langgraph.graph import START,StateGraph,END
+from langgraph.prebuilt import ToolNode,tools_condition
+from langchain_core.output_parsers import StrOutputParser
+from IPython.display import Image,display,Markdown
 import os
+import re
+from langfuse.langchain import CallbackHandler
+from langfuse import get_client
+from dotenv import load_dotenv
+from langchain_cerebras import ChatCerebras 
 import asyncio
-import logging
-import json
+from langchain_mcp_adapters.client import MultiServerMCPClient
 
-logger = logging.getLogger(__name__)
+
+# In[2]:
+
 
 load_dotenv()
+langfuse_handler = CallbackHandler()
+print("Langfuse keys loaded:", bool(os.getenv("LANGFUSE_SECRET_KEY")))
 
-# LLM setup
+
+# In[3]:
+
+
 llm = ChatCerebras(
     model="qwen-3-32b", 
     temperature=0.0,
     max_tokens=4096,
-    api_key=os.getenv("CEREBRAS_API_KEY")
-)
+    api_key=os.getenv("CEREBRAS_API_KEY2"))
 
-# MCP connection
+testing = llm.invoke("ok")
+print(testing.content)
+
+
+# In[4]:
+
+
+from dotenv import load_dotenv
+import os
+
+# Load environment variables from .env file
+load_dotenv()
+
+# Create connection using env variables
 connection = {
     "transport": "stdio",
     "command": "uvx",
@@ -35,219 +64,156 @@ connection = {
     }
 }
 
-mcp_client = MultiServerMCPClient({"elasticsearch": connection})
+# Simple test to verify connection config
+# print(" Testing connection configuration...")
+# print(f"   Host: {connection['env']['ELASTICSEARCH_HOSTS']}")
+# print(f"   Username: {connection['env']['ELASTICSEARCH_USERNAME']}")
+# print(f"   Password: {'*' * len(connection['env']['ELASTICSEARCH_PASSWORD']) if connection['env']['ELASTICSEARCH_PASSWORD'] else 'None'}")
 
-# Load tools once at module level
-def load_mcp_tools():
-    return asyncio.run(mcp_client.get_tools())
+# Verify all required vars are loaded
+if all([
+    connection['env']['ELASTICSEARCH_HOSTS'],
+    connection['env']['ELASTICSEARCH_USERNAME'],
+    connection['env']['ELASTICSEARCH_PASSWORD']
+]):
+    print(" loaded successfully!")
+else:
+    print("there is a problem!")
 
-tools = load_mcp_tools()
-llm_with_tools = llm.bind_tools(tools)
 
-logger.info(f"Loaded {len(tools)} tools from MCP server")
+
+
+mcp_client = MultiServerMCPClient({"elasticsearch":connection})
+
+
+async def mcp_tools():
+    return await mcp_client.get_tools()
+
+tools = asyncio.run(mcp_tools())
+
+
+print(f"loaded {len(tools)} tools from mcp server")
+for i in tools:
+    print(f"  -{i.name}: {i.description}")
+
+
+
+
+list_indices_tool = next(t for t in tools if t.name == "list_indices")
+
+result = asyncio.run(list_indices_tool.ainvoke({}))
+
+if any(".internal.alerts-security.alerts-default" in str(item) for item in result):
+    print("Connection successful! Elasticsearch is reachable and alerts index is present.")
+else:
+    print("Connection failed or alerts index not found.")
+
+
 
 
 class AgentState(TypedDict):
-    json_alert: Optional[str]
-    messages: Annotated[list[AnyMessage], add_messages]
-    final_report: Optional[str]
+    # json_alert : Optional[str]
+    messages : Annotated[list[AnyMessage], add_messages]
+    iteration_count: int
 
 
-SYSTEM_PROMPT = """You are an expert SOC (Security Operations Center) Analyst Agent with access to Elasticsearch/ELK tools for investigating security alerts.
-
-## Your Role
-You analyze security alerts and determine if they represent genuine threats. You have access to Elasticsearch indices containing logs, events, and historical data that can help validate and enrich alert information.
-
-## ReAct Framework - Follow This Pattern
-
-For each security alert you receive:
-
-1. **THOUGHT**: Analyze what information is provided in the alert and what additional context you need
-2. **ACTION**: Use available tools to gather necessary information from Elasticsearch
-3. **OBSERVATION**: Examine the results from your tool usage
-4. **THOUGHT**: Determine if you have enough information or need more investigation
-5. **REPEAT**: Continue steps 2-4 until you have sufficient evidence
-6. **ANSWER**: Provide your final security assessment
-
-## Decision Logic
-
-### When to USE Tools (Investigate Further):
-- Alert lacks contextual information (user history, source IP reputation, etc.)
-- Need to correlate with other events in same timeframe
-- Suspicious patterns require historical comparison
-- Need to verify if this is part of a larger attack campaign
-- Missing critical details like process chains, network connections, or file hashes
-- Need to check if similar alerts occurred before
-- Require baseline behavior comparison
-
-### When to SKIP Tools (Direct Response):
-- Alert contains complete context and is clearly benign (e.g., authorized maintenance)
-- Simple informational alerts that don't require investigation
-- Alert explicitly marked as test/false positive
-- Sufficient information already provided to make determination
-
-## Available Tools
-
-You have access to Elasticsearch MCP tools including:
-- `search_documents`: Search for documents/events in indices
-- `list_indices`: View available log indices
-- `get_index_mapping`: Understand data structure
-- `count_documents`: Count matching events
-- And other Elasticsearch operations
-
-## Investigation Best Practices
-
-1. **Start Broad, Then Narrow**: Begin with general searches, then refine based on findings
-2. **Time-based Correlation**: Check events before/after the alert timestamp
-3. **Entity Pivot**: Search for related entities (IPs, users, hosts, processes)
-4. **Pattern Recognition**: Look for similar historical incidents
-5. **Baseline Comparison**: Compare against normal behavior patterns
-
-## Response Guidelines
-
-When you have enough information, respond with "INVESTIGATION_COMPLETE" to generate the final report.
-Otherwise, continue using tools to gather more evidence.
-"""
 
 
-# Node 1: Analyzer with LLM + Tools (ASYNC)
-async def analyzer_node(state: AgentState):
-    """Main analysis node that decides whether to use tools or finish investigation"""
-    logger.info("Analyzer node started")
-    
-    # First message includes the alert
-    if len(state["messages"]) == 0:
-        messages = [
-            SystemMessage(content=SYSTEM_PROMPT),
-            HumanMessage(content=f"Analyze this security alert:\n\n{state['json_alert']}")
-        ]
-    else:
-        messages = [SystemMessage(content=SYSTEM_PROMPT)] + state["messages"]
-    
-    response = await llm_with_tools.ainvoke(messages)
-    logger.info(f"Analyzer response: {response.content[:200] if response.content else 'tool_calls only'}")
-    
-    return {"messages": [response]}
+llm_with_tools = llm.bind_tools(tools)
 
 
-# Node 3: Final Report Generator (ASYNC)
-async def final_report_node(state: AgentState):
-    """Generate structured final report based on all investigation findings"""
-    logger.info("Final report node started")
-    
-    report_prompt = """Based on all the investigation above, provide a structured final security assessment report:
+# In[10]:
 
-**Alert Summary**: Brief description of the alert
-**Investigation Steps**: What you searched and why (if tools were used)
-**Key Findings**: Important discoveries from your investigation
-**Risk Assessment**: Critical/High/Medium/Low/Informational
-**Recommendation**: Specific actions the SOC team should take
-**IOCs Identified**: Any indicators of compromise found (IPs, domains, hashes, etc.)
 
-Be concise but thorough. Provide evidence-based conclusions."""
-    
-    messages = [SystemMessage(content=SYSTEM_PROMPT)] + state["messages"] + [
-        HumanMessage(content=report_prompt)
-    ]
-    
-    response = await llm.ainvoke(messages)
-    logger.info("Final report generated")
-    
+#deleting model think  from output...
+class CleanThinkTagsParser(StrOutputParser):
+    """Remove <think> tags from model output"""
+
+    def parse(self, text: str) -> str:
+        # delete think from output
+        cleaned = re.sub(r'<think>.*?</think>', '', text, flags=re.DOTALL)
+        # delete belank
+        cleaned = re.sub(r'\n{3,}', '\n\n', cleaned).strip()
+        return cleaned
+
+parser = CleanThinkTagsParser()
+
+
+# In[ ]:
+
+
+
+def assistant(state: AgentState):
+    system_prompt = """
+    You are a Security Operations Center (SOC) analyst specializing in SIEM systems built on the ELK Stack (Elasticsearch, Logstash, Kibana).
+    You will receive the triggered security alerts from the ELK-based SIEM in JSON format.
+    You have direct access to the Elasticsearch cluster through a set of dedicated tools.
+
+    Key available tools:
+    - search_documents: Primary tool for searching logs and events in any index.
+    - list_indices: List all available indices.
+    - get_index: Retrieve mappings and settings of an index.
+    - get_document and delete_by_query: For deeper investigation or cleanup.
+    - get_cluster_health and get_cluster_stats: Check overall cluster status.
+    - general_api_request: Fallback tool for any Elasticsearch API endpoint.
+
+    Use the ReAct framework:
+    1. Reason: Summarize alert and indicators.
+    2. Act: Plan and execute queries.
+    3. Observe: Analyze results.
+    4. Conclusion: Classify as True Positive / False Positive / Needs Investigation.
+
+    Never conclude prematurely. Always base your final classification on evidence.
+    """
+
+    sys_msg = SystemMessage(content=system_prompt)
+
+    raw_response = llm_with_tools.invoke([sys_msg] + state["messages"])
+
+    if isinstance(raw_response.content, str) and raw_response.content.strip():
+        raw_response.content = parser.parse(raw_response.content)
+
     return {
-        "messages": [response],
-        "final_report": response.content
+        "messages": [raw_response],
+        "iteration_count": state.get("iteration_count", 0) + 1
     }
 
 
-# Routing function
-def should_continue(state: AgentState) -> Literal["tools", "final_report"]:
-    """Decide whether to continue with tools or generate final report"""
-    last_message = state["messages"][-1]
-    
-    # If LLM called tools, go to tools node
-    if hasattr(last_message, 'tool_calls') and last_message.tool_calls:
-        logger.info(f"Routing to tools: {len(last_message.tool_calls)} tool(s) to execute")
-        return "tools"
-    
-    # If investigation complete or no tools needed, go to final report
-    logger.info("Routing to final_report")
-    return "final_report"
+# In[12]:
 
 
-# Build the graph
-def create_graph():
-    """Create and compile the LangGraph workflow"""
-    workflow = StateGraph(AgentState)
-    
-    # Add nodes
-    workflow.add_node("analyzer", analyzer_node)
-    workflow.add_node("tools", ToolNode(tools))
-    workflow.add_node("final_report", final_report_node)
-    
-    # Add edges
-    workflow.add_edge(START, "analyzer")
-    workflow.add_conditional_edges(
-        "analyzer",
-        should_continue,
-        {
-            "tools": "tools",
-            "final_report": "final_report"
+builder = StateGraph(AgentState)
+builder.add_node("assistant",assistant)
+tool_node = ToolNode(tools)
+builder.add_node("tools",tool_node)
+builder.add_edge(START,"assistant")
+builder.add_conditional_edges(
+    "assistant",
+    tools_condition
+)
+builder.add_edge("tools","assistant")
+graph = builder.compile()
+
+
+# In[13]:
+
+
+# display(Image(graph.get_graph(xray=True).draw_mermaid_png()))
+
+
+# In[ ]:
+
+
+def analyze_alert(alert_json_str: str):
+    async def run_graph():
+        initial_state = {
+            "messages": [HumanMessage(content=f"New alert received:\n{alert_json_str}")],
+            "iteration_count": 0
         }
-    )
-    workflow.add_edge("tools", "analyzer")
-    workflow.add_edge("final_report", END)
-    
-    return workflow.compile()
+        config = {"callbacks": [langfuse_handler]}
+        final_state = await graph.ainvoke(initial_state)
+        return final_state["messages"][-1].content
+
+    return asyncio.run(run_graph())
 
 
-# Create graph instance at module level
-graph = create_graph()
-logger.info("LangGraph workflow compiled successfully")
-
-
-def analyze_alert(alert_json: str) -> Dict:
-    """
-    Main entry point for analyzing security alerts (sync wrapper)
-    
-    Args:
-        alert_json: JSON string of the alert from ELK
-        
-    Returns:
-        Dictionary with analysis results
-    """
-    try:
-        logger.info("Starting alert analysis with LangGraph")
-        
-        # Run async function
-        result = asyncio.run(_analyze_alert_async(alert_json))
-        return result
-        
-    except Exception as e:
-        logger.error(f"Error in analyze_alert: {e}", exc_info=True)
-        return {
-            "status": "error",
-            "message": str(e)
-        }
-
-
-async def _analyze_alert_async(alert_json: str) -> Dict:
-    """Async implementation of alert analysis"""
-    
-    # Initialize state
-    initial_state = {
-        "json_alert": alert_json,
-        "messages": [],
-        "final_report": None
-    }
-    
-    # Run the graph (async)
-    final_state = await graph.ainvoke(initial_state)
-    
-    result = {
-        "status": "completed",
-        "final_report": final_state.get("final_report", "No report generated"),
-        "total_messages": len(final_state.get("messages", []))
-    }
-    
-    logger.info(f"Analysis complete. Total messages: {result['total_messages']}")
-    return result

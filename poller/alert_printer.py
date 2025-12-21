@@ -11,12 +11,13 @@ from pathlib import Path
 agent_folder = Path(__file__).parent.parent / 'agent'
 sys.path.insert(0, str(agent_folder))
 
-from soc_agent import analyze_alert
+# from soc_agent import analyze_alert
 
 # Relative imports - important!
-from .config import Config
-from .state_manager import StateManager
-from .alert_fetcher import AlertFetcher
+from config import Config
+from state_manager import StateManager
+from alert_fetcher import AlertFetcher
+from alert_cleaner import prepare_alert_for_agent
 
 # Setup logging
 logging.basicConfig(
@@ -84,55 +85,52 @@ class AlertPoller:
             logger.error(f"Error during polling cycle: {e}", exc_info=True)
             self.state_manager.update_stats(error=str(e))
 
-    def prepare_alert_for_agent(self, raw_alert: Dict) -> str:
-        """Convert raw Elasticsearch alert to clean, pretty-printed JSON string for LLM"""
-        # Sort keys for consistent order (helps LLM understand structure better)
-        return json.dumps(raw_alert, indent=2, ensure_ascii=False, sort_keys=True)
 
-    # def process_alert_with_agent(self, alert_data: Dict, alert_id: str):
-    #     """Send alert to AI agent for analysis"""
-    #     try:
-    #         logger.info(f"Sending alert {alert_id} to agent...")
+    # def prepare_alert_for_agent(self, raw_alert: Dict) -> str:
+    #     """
+    #     Ultra-safe version: recursively removes None, empty strings, empty lists, and empty dicts.
+    #     Preserves all fields (including _index and ID) as long as they contain actual data.
+    #     """
+    #     def clean_empty(v):
+    #         if isinstance(v, dict):
+    #             # Recursively clean dictionary values
+    #             cleaned_dict = {k: clean_empty(val) for k, val in v.items()}
+    #             # Return only non-empty items
+    #             return {k: val for k, val in cleaned_dict.items() 
+    #                     if val is not None and val != "" and val != [] and val != {}}
             
-    #         # Prepare clean JSON string
-    #         clean_json = self.prepare_alert_for_agent(alert_data)
+    #         elif isinstance(v, list):
+    #             # Recursively clean items in a list
+    #             cleaned_list = [clean_empty(i) for i in v]
+    #             # Return only non-empty items
+    #             return [i for i in cleaned_list 
+    #                     if i is not None and i != "" and i != [] and i != {}]
             
-    #         # Log the formatted alert for debugging
-    #         logger.info("=== RAW ALERT CONTENT START ===")
-    #         logger.info(clean_json)
-    #         logger.info("=== RAW ALERT CONTENT END ===")
-            
-    #         # TODO: Implement HTTP POST to agent API endpoint here
-    #         # Example:
-    #         # import requests
-    #         # response = requests.post(
-    #         #     self.config.AGENT_ENDPOINT,
-    #         #     json={
-    #         #         "alert_id": alert_id,
-    #         #         "alert_json": clean_json,
-    #         #         "timestamp": datetime.utcnow().isoformat()
-    #         #     },
-    #         #     timeout=30
-    #         # )
-            
-    #         pass
-            
-    #     except Exception as e:
-    #         logger.error(f"Failed to process alert {alert_id} with agent: {e}")
+    #         return v
+    
+    #     # Execute recursive cleaning
+    #     cleaned_data = clean_empty(raw_alert)
+        
+    #     # Return pretty-printed JSON string
+    #     return json.dumps(cleaned_data, separators=(',', ':'), ensure_ascii=False)
+
+
     def process_alert_with_agent(self, alert_data: Dict, alert_id: str):
-        """Send alert to AI agent for analysis"""
+        """Clean alert and print for inspection"""
         try:
-            logger.info(f"Sending alert {alert_id} to agent...")
-            
-            clean_json = self.prepare_alert_for_agent(alert_data)
-            
-            # Call agent directly
-            result = analyze_alert(clean_json)
-            
-            logger.info(f"Agent response: {result}")
-            
+            logger.info(f"Preparing alert {alert_id} for inspection...")
+    
+            # Use external function
+            clean_json = prepare_alert_for_agent(alert_data)
+    
+            logger.info("=== CLEAN ALERT START ===")
+            print(clean_json)
+            logger.info("=== CLEAN ALERT END ===")
+    
         except Exception as e:
-            logger.error(f"Failed to process alert {alert_id} with agent: {e}")
+            logger.error(f"Failed to process alert {alert_id}: {e}", exc_info=True)
+
+
             
 
     def start(self):
