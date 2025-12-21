@@ -171,8 +171,7 @@ services:
         condition: service_completed_successfully
 
     ports:
-      - "${KAFKA_HOST_PORT:-9092}:9092"
-      - "${KAFKA_EXTERNAL_PORT:-9094}:9094"
+      - "127.0.0.1:9092:9092"
       - "9095:9095"
 
     environment:
@@ -202,9 +201,8 @@ services:
       KAFKA_SSL_TRUSTSTORE_LOCATION: "/etc/kafka/secrets/kafka.server.truststore.jks"
       KAFKA_SSL_TRUSTSTORE_PASSWORD: "${KAFKA_SSL_TRUSTSTORE_PASSWORD:-changeit}"
       KAFKA_SSL_TRUSTSTORE_CREDENTIALS: "truststore_creds"
-      KAFKA_SSL_CLIENT_AUTH: "none"
+      KAFKA_SSL_CLIENT_AUTH: "none" #required
       KAFKA_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: ""
-
 
       # ===== Replication Settings =====
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "${KAFKA_REPLICATION_FACTOR:-1}"
@@ -264,7 +262,6 @@ services:
         reservations:
           memory: ${KAFKA_MEMORY_RESERVATION:-1G}
           cpus: "${KAFKA_CPU_RESERVATION:-1.0}"
-
   # ==========================================
   # Kafka Connect (Elasticsearch Source Connector)
   # ==========================================
@@ -279,7 +276,7 @@ services:
 
     environment:
       # ===== Bootstrap Configuration =====
-      CONNECT_BOOTSTRAP_SERVERS: "kafka:9095"
+      CONNECT_BOOTSTRAP_SERVERS: "kafka:9091"
       CONNECT_REST_ADVERTISED_HOST_NAME: "kafka-connect"
       CONNECT_REST_PORT: "8083"
 
