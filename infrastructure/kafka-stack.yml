@@ -171,8 +171,10 @@ services:
         condition: service_completed_successfully
 
     ports:
-      - "127.0.0.1:9092:9092"
       - "9095:9095"
+    expose:
+      - "9091"
+      - "9092"
 
     environment:
       # ===== KRaft Configuration =====
