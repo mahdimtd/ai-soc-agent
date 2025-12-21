@@ -8,9 +8,9 @@ services:
     volumes:
       - ./certs:/certs
     environment:
-      - KEYSTORE_PASSWORD=${KAFKA_SSL_KEYSTORE_PASSWORD:-changeit}
+      - KAFKA_SSL_KEYSTORE_PASSWORD=${KAFKA_SSL_KEYSTORE_PASSWORD:-changeit}
       - TRUSTSTORE_PASSWORD=${KAFKA_SSL_TRUSTSTORE_PASSWORD:-changeit}
-      - KEY_PASSWORD=${KAFKA_SSL_KEY_PASSWORD:-changeit}
+      - KAFKA_SSL_KEY_PASSWORD=${KAFKA_SSL_KEY_PASSWORD:-changeit}
     command:
       - bash
       - -c
@@ -30,15 +30,15 @@ services:
             -keysize 2048 \
             -validity 365 \
             -keystore ca.keystore.jks \
-            -storepass ${KEYSTORE_PASSWORD} \
-            -keypass ${KEY_PASSWORD} \
+            -storepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
+            -keypass ${KAFKA_SSL_KEY_PASSWORD} \
             -dname "CN=Kafka-CA, OU=DevOps, O=YourOrg, L=Tehran, ST=Tehran, C=IR" \
             -ext bc=ca:true;
           
           keytool -exportcert \
             -alias ca \
             -keystore ca.keystore.jks \
-            -storepass ${KEYSTORE_PASSWORD} \
+            -storepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
             -file kafka-ca.crt \
             -rfc;
           
@@ -49,22 +49,22 @@ services:
             -keysize 2048 \
             -validity 365 \
             -keystore kafka.server.keystore.jks \
-            -storepass ${KEYSTORE_PASSWORD} \
-            -keypass ${KEY_PASSWORD} \
+            -storepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
+            -keypass ${KAFKA_SSL_KEY_PASSWORD} \
             -dname "CN=kafka, OU=DevOps, O=YourOrg, L=Tehran, ST=Tehran, C=IR" \
             -ext SAN=DNS:kafka,DNS:kafka-kraft,DNS:localhost,IP:127.0.0.1;
           
           keytool -certreq \
             -alias kafka \
             -keystore kafka.server.keystore.jks \
-            -storepass ${KEYSTORE_PASSWORD} \
-            -keypass ${KEY_PASSWORD} \
+            -storepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
+            -keypass ${KAFKA_SSL_KEY_PASSWORD} \
             -file kafka.csr;
           
           keytool -gencert \
             -alias ca \
             -keystore ca.keystore.jks \
-            -storepass ${KEYSTORE_PASSWORD} \
+            -storepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
             -infile kafka.csr \
             -outfile kafka-signed.crt \
             -ext SAN=DNS:kafka,DNS:kafka-kraft,DNS:localhost,IP:127.0.0.1 \
@@ -74,16 +74,16 @@ services:
             -alias ca \
             -file kafka-ca.crt \
             -keystore kafka.server.keystore.jks \
-            -storepass ${KEYSTORE_PASSWORD} \
-            -keypass ${KEY_PASSWORD} \
+            -storepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
+            -keypass ${KAFKA_SSL_KEY_PASSWORD} \
             -noprompt;
           
           keytool -importcert \
             -alias kafka \
             -file kafka-signed.crt \
             -keystore kafka.server.keystore.jks \
-            -storepass ${KEYSTORE_PASSWORD} \
-            -keypass ${KEY_PASSWORD} \
+            -storepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
+            -keypass ${KAFKA_SSL_KEY_PASSWORD} \
             -noprompt;
           
           echo "Generating Kafka truststore...";
@@ -101,21 +101,21 @@ services:
             -keysize 2048 \
             -validity 365 \
             -keystore kafka.client.keystore.jks \
-            -storepass ${KEYSTORE_PASSWORD} \
-            -keypass ${KEY_PASSWORD} \
+            -storepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
+            -keypass ${KAFKA_SSL_KEY_PASSWORD} \
             -dname "CN=kafka-client, OU=DevOps, O=YourOrg, L=Tehran, ST=Tehran, C=IR";
           
           keytool -certreq \
             -alias kafka-client \
             -keystore kafka.client.keystore.jks \
-            -storepass ${KEYSTORE_PASSWORD} \
-            -keypass ${KEY_PASSWORD} \
+            -storepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
+            -keypass ${KAFKA_SSL_KEY_PASSWORD} \
             -file kafka-client.csr;
           
           keytool -gencert \
             -alias ca \
             -keystore ca.keystore.jks \
-            -storepass ${KEYSTORE_PASSWORD} \
+            -storepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
             -infile kafka-client.csr \
             -outfile kafka-client-signed.crt \
             -validity 365;
@@ -124,16 +124,16 @@ services:
             -alias ca \
             -file kafka-ca.crt \
             -keystore kafka.client.keystore.jks \
-            -storepass ${KEYSTORE_PASSWORD} \
-            -keypass ${KEY_PASSWORD} \
+            -storepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
+            -keypass ${KAFKA_SSL_KEY_PASSWORD} \
             -noprompt;
           
           keytool -importcert \
             -alias kafka-client \
             -file kafka-client-signed.crt \
             -keystore kafka.client.keystore.jks \
-            -storepass ${KEYSTORE_PASSWORD} \
-            -keypass ${KEY_PASSWORD} \
+            -storepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
+            -keypass ${KAFKA_SSL_KEY_PASSWORD} \
             -noprompt;
           
           keytool -importcert \
@@ -144,8 +144,8 @@ services:
             -noprompt;
           
           echo "Creating credentials files...";
-          echo "${KEYSTORE_PASSWORD}" > keystore_creds;
-          echo "${KEY_PASSWORD}" > key_creds;
+          echo "${KAFKA_SSL_KEYSTORE_PASSWORD}" > keystore_creds;
+          echo "${KAFKA_SSL_KEY_PASSWORD}" > key_creds;
           echo "${TRUSTSTORE_PASSWORD}" > truststore_creds;
           
           chmod 644 *.jks *.crt *_creds;
