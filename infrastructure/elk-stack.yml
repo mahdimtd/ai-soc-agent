@@ -140,7 +140,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 120s
+      start_period: 180s
     depends_on:
       generate-ssl:
         condition: service_completed_successfully
