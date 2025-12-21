@@ -161,7 +161,7 @@ def analyze_alert(alert_json: str) -> str:
     async def _run():
         initial_state = {
             "messages": [
-                HumanMessage(content=f"New alert received:\n{alert_json}")
+                HumanMessage(content=alert_json)
             ],
             "iteration_count": 0,
         }

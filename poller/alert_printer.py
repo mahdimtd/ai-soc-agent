@@ -29,6 +29,33 @@ logger = logging.getLogger(__name__)
 # Tehran timezone
 TEHRAN_TZ = pytz.timezone('Asia/Tehran')
 
+
+
+def check_and_reset_old_state(state_file='alert_state.json', max_age_minutes=60):
+    """Reset state file if too old"""
+    if not os.path.exists(state_file):
+        logger.info("No previous state found - starting fresh")
+        return
+    
+    try:
+        with open(state_file, 'r') as f:
+            state = json.load(f)
+        
+        last_time = datetime.fromisoformat(state['last_poll_time'])
+        now = datetime.now(timezone.utc)
+        age_minutes = (now - last_time).total_seconds() / 60
+        
+        if age_minutes > max_age_minutes:
+            os.remove(state_file)
+            logger.info(f"Old state cleared (was {int(age_minutes)} minutes old)")
+        else:
+            logger.info(f"Continuing from last poll ({int(age_minutes)} minutes ago)")
+    
+    except Exception as e:
+        logger.warning(f"State file error ({e}) - removing and starting fresh")
+        os.remove(state_file)
+
+
 class AlertPoller:
     """Main class that periodically polls Elasticsearch for new security alerts"""
 
@@ -155,6 +182,7 @@ class AlertPoller:
 
 
 if __name__ == "__main__":
+    check_and_reset_old_state(max_age_minutes=5)
     poller = AlertPoller()
     poller.start()
 
