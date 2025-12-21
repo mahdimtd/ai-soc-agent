@@ -337,7 +337,6 @@ services:
     volumes:
       - kafka-connect-data:/data
       - ./certs:/etc/kafka/secrets:ro
-      - ./certs:/usr/share/elasticsearch/certs/:ro
 
     depends_on:
       kafka:
