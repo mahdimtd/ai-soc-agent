@@ -1,11 +1,16 @@
 {
-  "last_poll_time": "2025-12-21T13:46:54.029297+00:00",
+  "last_poll_time": "2025-12-22T12:18:35.483675+00:00",
   "processed_alert_ids": [
-    "ca70f01fb1e973f94f20e1701758ba48b8b6a6ec4c34ff65f326f8c517116323"
+    "c791d04ee8430af2cbe6fdd39925d385f8051364a2eca21a1209311107e1fd6e",
+    "a485eefbd3c1100f5d74e03b1257882f46ca9e6e9dbdebf4db8dd637b26e1f34",
+    "9325b379b0e07fc9554ae108c525dad624b11e76b9fbbe4a9adc54c4d0f8465a",
+    "a2bd4a355f3e56f64b487c5da2e799eee8b6d10d0c71799e21e981b60a220ca7",
+    "698cd0958a5ade422ae2b9edc494cf5c97059928f302cfdc47850070763dcc8a",
+    "19d11ebba881f19d1f7600099e3c9ee005bb42bef407d63e7774d7d64923535e"
   ],
   "stats": {
-    "total_processed": 1,
+    "total_processed": 6,
     "last_error": null,
-    "last_successful_poll": "2025-12-21T13:46:54.030086+00:00"
+    "last_successful_poll": "2025-12-22T12:18:35.484311+00:00"
   }
 }

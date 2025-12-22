@@ -2,8 +2,6 @@
 # coding: utf-8
 
 # In[1]:
-
-
 from elasticsearch import Elasticsearch
 from typing import List,TypedDict,Optional,Annotated,Dict,Any
 from langchain_core.messages import AnyMessage, SystemMessage, HumanMessage, AIMessage
