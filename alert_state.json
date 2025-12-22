@@ -1,11 +1,11 @@
 {
-  "last_poll_time": "2025-12-21T13:45:54.029165+00:00",
+  "last_poll_time": "2025-12-21T13:46:54.029297+00:00",
   "processed_alert_ids": [
     "ca70f01fb1e973f94f20e1701758ba48b8b6a6ec4c34ff65f326f8c517116323"
   ],
   "stats": {
     "total_processed": 1,
     "last_error": null,
-    "last_successful_poll": "2025-12-21T13:45:54.029756+00:00"
+    "last_successful_poll": "2025-12-21T13:46:54.030086+00:00"
   }
 }

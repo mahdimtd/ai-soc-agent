@@ -6,7 +6,7 @@ import json
 from typing import Dict
 import sys
 from pathlib import Path
-
+import os
 # Add agent folder to Python path (NOT the .py file!)
 agent_folder = Path(__file__).parent.parent / 'agent'
 sys.path.insert(0, str(agent_folder))

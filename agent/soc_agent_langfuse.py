@@ -2,21 +2,18 @@ import os
 import re
 import asyncio
 from typing import TypedDict, Annotated, Any
-
 from dotenv import load_dotenv
 from langfuse.langchain import CallbackHandler
-
 from langchain_core.messages import (
     AnyMessage,
     SystemMessage,
     HumanMessage,
 )
 from langchain_core.output_parsers import StrOutputParser
-
+from langchain_ollama import ChatOllama
 from langgraph.graph import START, END, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
-
 from langchain_cerebras import ChatCerebras
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
@@ -37,13 +34,14 @@ if not os.getenv("LANGFUSE_SECRET_KEY"):
 # LLM
 # ------------------------------------------------------------------
 
-llm = ChatCerebras(
-    model="qwen-3-32b",
+llm = ChatOllama(
+#ChatCerebras
+    model="qwen2.5:32b-instruct",
     temperature=0.0,
     max_tokens=4096,
-    api_key=os.getenv("CEREBRAS_API_KEY2"),
+    #api_key=os.getenv("CEREBRAS_API_KEY2"),
+    base_url=os.getenv("Amin_RAAY_API_BASE")
 )
-
 # Quick sanity check
 test = llm.invoke("ping")
 print("LLM test response:", test.content)
@@ -58,9 +56,9 @@ connection = {
     "command": "uvx",
     "args": ["elasticsearch-mcp-server"],
     "env": {
-        "ELASTICSEARCH_HOSTS": os.getenv("ES_HOST"),
-        "ELASTICSEARCH_USERNAME": os.getenv("ES_USERNAME"),
-        "ELASTICSEARCH_PASSWORD": os.getenv("ES_PASSWORD"),
+        "ELASTICSEARCH_HOSTS": os.getenv("ES_HOST2"),
+        "ELASTICSEARCH_USERNAME": os.getenv("ES_USERNAME2"),
+        "ELASTICSEARCH_PASSWORD": os.getenv("ES_PASSWORD2"),
     },
 }
 

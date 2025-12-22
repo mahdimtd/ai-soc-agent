@@ -1,14 +1,19 @@
 import os
 from dotenv import load_dotenv
 from elasticsearch import Elasticsearch
+import urllib3
+
+# Disable SSL warnings for remote Elasticsearch
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
 
 load_dotenv()
 
 class Config:
     # Elasticsearch connection - loaded from .env 
-    ES_HOST = os.getenv("ES_HOST")         
-    ES_USERNAME = os.getenv("ES_USERNAME")  
-    ES_PASSWORD = os.getenv("ES_PASSWORD")  
+    ES_HOST = os.getenv("ES_HOST2")         
+    ES_USERNAME = os.getenv("ES_USERNAME2")  
+    ES_PASSWORD = os.getenv("ES_PASSWORD2")  
 
     # Alert settings
     ALERT_INDEX = ".internal.alerts-security.alerts-default-*"
@@ -36,8 +41,11 @@ class Config:
 
         return Elasticsearch(
             [Config.ES_HOST],
-            http_auth=(Config.ES_USERNAME, Config.ES_PASSWORD),  # Reliable for ES 8.x
-            request_timeout=30
+            basic_auth=(Config.ES_USERNAME, Config.ES_PASSWORD),  # Reliable for ES 8.x
+            request_timeout=30,
+            verify_certs=False,  # Critical for remote HTTPS without valid cert
+            ssl_show_warn=False,  # Hide SSL warnings
+
         )
 
 # Self-test when config.py is run directly (python config.py)
