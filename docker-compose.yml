@@ -1,0 +1,43 @@
+version: '3.8'
+
+services:
+  kafka-consumer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: kafka-consumer
+    restart: unless-stopped
+    environment:
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9091
+      - KAFKA_SECURITY_PROTOCOL=SSL
+      - KAFKA_SSL_TRUSTSTORE_LOCATION=/app/certs/kafka.client.truststore.jks
+      - KAFKA_SSL_TRUSTSTORE_PASSWORD=${KAFKA_SSL_TRUSTSTORE_PASSWORD:-changeit}
+      - KAFKA_SSL_KEYSTORE_LOCATION=/app/certs/kafka.client.keystore.jks
+      - KAFKA_SSL_KEYSTORE_PASSWORD=${KAFKA_SSL_KEYSTORE_PASSWORD:-changeit}
+      - KAFKA_SSL_KEY_PASSWORD=${KAFKA_SSL_KEY_PASSWORD:-changeit}
+      - KAFKA_GROUP_ID=alert-consumer-group
+      - KAFKA_ALERTS_TOPIC=es_alerts_.internal.alerts-security.alerts-default-000001
+      - LOG_LEVEL=INFO
+      - LOG_FORMAT=json
+      - ENVIRONMENT=production
+      - METRICS_ENABLED=true
+      - METRICS_PORT=9090
+    volumes:
+      - ./certs:/app/certs:ro
+    ports:
+      - "9090:9090"
+    networks:
+      - ai-soc-agent
+    depends_on:
+      - kafka
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:9090')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  ai-soc-agent:
+    external: true
+    name: ai-soc-agent
