@@ -1,4 +1,3 @@
-
 # AI agent SOC - Quick Start Guide
 
 AI application for processing Elasticsearch alerts.
@@ -14,7 +13,7 @@ AI application for processing Elasticsearch alerts.
 Create a `certs` directory in the project root and copy your SSL certificates:
 
 ```bash
-mkdir -p certs
+mkdir -p src/certs
 ```
 
 Required certificate files:
