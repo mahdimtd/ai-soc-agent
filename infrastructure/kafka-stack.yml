@@ -143,6 +143,17 @@ services:
             -storepass ${TRUSTSTORE_PASSWORD} \
             -noprompt;
           
+          keytool -importkeystore \
+            -srckeystore kafka.client.keystore.jks \
+            -destkeystore kafka.client.keystore.p12 \
+            -srcstoretype JKS \
+            -deststoretype PKCS12 \
+            -srcstorepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
+            -deststorepass ${KAFKA_SSL_KEYSTORE_PASSWORD} \
+            -noprompt;
+
+          openssl pkcs12 -in kafka.client.keystore.p12 -nokeys -out kafka-client.crt
+
           echo "Creating credentials files...";
           echo "${KAFKA_SSL_KEYSTORE_PASSWORD}" > keystore_creds;
           echo "${KAFKA_SSL_KEY_PASSWORD}" > key_creds;
