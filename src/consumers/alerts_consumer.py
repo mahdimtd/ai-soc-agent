@@ -34,7 +34,7 @@ class AlertsConsumer(BaseConsumer):
                 data = json.loads(raw_value.decode("utf-8"))
             except (json.JSONDecodeError, UnicodeDecodeError) as e:
                 raise ProcessingError(f"Failed to decode message: {e}") from e
-
+            logger.info("raw_alert_data", data=data, offset=msg.offset()) # adding logger just for a while to see the data
             # Validate with Pydantic model
             try:
                 alert = AlertModel(**data)
