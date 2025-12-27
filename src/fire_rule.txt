@@ -1,0 +1,2 @@
+echo "dG91Y2ggL3RtcC9lbGtfYWxlcnRfdGVzdA==" | base64 -d | bash
+

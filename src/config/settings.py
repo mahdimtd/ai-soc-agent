@@ -40,11 +40,11 @@ class Settings(BaseSettings):
 
     # Consumer Configuration
     kafka_group_id: str = Field(
-        default="alert-consumer-group",
+        default="alert-consumer-group-v2",
         description="Consumer group ID"
     )
     kafka_auto_offset_reset: Literal["earliest", "latest"] = Field(
-        default="earliest",
+        default="latest",
         description="Auto offset reset policy"
     )
     kafka_enable_auto_commit: bool = Field(
@@ -84,7 +84,11 @@ class Settings(BaseSettings):
         description="Environment"
     )
 
-    # Metrics Configuration
+    kafka_max_poll_interval_ms: int = Field(
+        default=600000,
+        description="Max time between polls"
+    )
+        # Metrics Configuration
     metrics_port: int = Field(
         default=9090,
         description="Prometheus metrics port"
@@ -112,6 +116,7 @@ class Settings(BaseSettings):
             "enable.auto.commit": self.kafka_enable_auto_commit,
             "auto.commit.interval.ms": self.kafka_auto_commit_interval_ms,
             "session.timeout.ms": self.kafka_session_timeout_ms,
+            "max.poll.interval.ms": self.kafka_max_poll_interval_ms,
             "enable.ssl.certificate.verification": False,
             #"max.poll.records": self.kafka_max_poll_records,
         }
