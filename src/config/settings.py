@@ -1,3 +1,4 @@
+# Added by Codex per request.
 from pathlib import Path
 from typing import Literal
 from dotenv import load_dotenv
@@ -43,6 +44,7 @@ class Settings(BaseSettings):
         default="alert-consumer-group-v2",
         description="Consumer group ID"
     )
+    # Determines where to start if no committed offset exists for the group.
     kafka_auto_offset_reset: Literal["earliest", "latest"] = Field(
         default="latest",
         description="Auto offset reset policy"

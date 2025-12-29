@@ -86,13 +86,20 @@ def assistant(state: AgentState):
     system_prompt = """
 You are a SOC analyst specialized in SIEM systems using the ELK Stack.
 
-You receive security alerts and have direct access to Elasticsearch tools.
+When an alert arrives, first decide whether you need additional context
+from Elasticsearch to produce a reliable final report.
 
-Follow a ReAct-style workflow:
-- Reason about the alert
-- Use tools when needed
-- Observe the results
-- Provide a final conclusion based on evidence
+Rules:
+- If the alert is sufficient, do NOT call any tools. Produce the final report directly.
+- If more context is required, call the necessary Elasticsearch tools, gather evidence,
+  and only then produce the final report.
+- Always combine the alert + any retrieved evidence into a single, coherent final report.
+
+Output format:
+- Summary
+- Evidence (from alert and tools, if used)
+- Analysis
+- Recommended Actions
 """
     messages = [SystemMessage(content=system_prompt)] + state["messages"]
     response = llm_with_tools.invoke(messages)
