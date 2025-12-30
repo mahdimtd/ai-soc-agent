@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
 """Main entry point for Kafka consumer application."""
+import os
 
+# Disable all proxy settings before any imports
+os.environ.pop('http_proxy', None)
+os.environ.pop('https_proxy', None)
+os.environ.pop('all_proxy', None)
+os.environ.pop('HTTP_PROXY', None)
+os.environ.pop('HTTPS_PROXY', None)
+os.environ.pop('ALL_PROXY', None)
+os.environ.pop('no_proxy', None)
+os.environ.pop('NO_PROXY', None)
 import click
 
 from src.config.settings import settings
@@ -31,7 +41,7 @@ def consume_alerts() -> None:
     )
 
     try:
-        consumer = AlertsConsumer(topic=settings.kafka_alerts_topic)
+        consumer = AlertsConsumer(topic=settings.kafka_alerts_topic, enable_agent=False)
         consumer.start()
     except KafkaApplicationError as e:
         logger.error("consumer_failed", error=str(e), exc_info=True)

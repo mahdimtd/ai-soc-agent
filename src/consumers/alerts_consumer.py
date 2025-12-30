@@ -1,11 +1,13 @@
+import json
 import sys
 import time
 from datetime import datetime
+from typing import Callable, Optional
 from confluent_kafka import Message
+from toon_format import encode
 from src.consumers.base import BaseConsumer
 from src.utils.exceptions import ProcessingError
 from src.utils.logger import get_logger
-from src.soc_agent.soc_agent_langfuse import analyze_alert
 
 logger = get_logger(__name__)
 
@@ -20,8 +22,14 @@ def clean_log(message: str):
 class AlertsConsumer(BaseConsumer):
     """Consumer for Elasticsearch alerts topic (RAW mode)."""
 
-    def __init__(self, topic: str) -> None:
+    def __init__(self, topic: str, enable_agent: bool = True) -> None:
         super().__init__(topics=[topic])
+        self.enable_agent = enable_agent
+        self._analyze_alert: Optional[Callable[[str], str]] = None
+
+        if self.enable_agent:
+            from src.soc_agent.soc_agent_langfuse import analyze_alert
+            self._analyze_alert = analyze_alert
 
     def process_message(self, msg: Message) -> None:
         start_time = time.time()
@@ -37,10 +45,24 @@ class AlertsConsumer(BaseConsumer):
             clean_log("📨 New alert received")
             clean_log(f"   Offset: {msg.offset()}")
             clean_log(f"   Partition: {msg.partition()}")
+            if not self.enable_agent:
+                # Convert Kafka payload to TOON before printing (raw mode).
+                try:
+                    payload_obj = json.loads(payload_text)
+                except json.JSONDecodeError:
+                    payload_obj = payload_text
+                toon_text = encode(payload_obj, {"indent": 2})
+                clean_log("TOON payload:")
+                print(toon_text)
+                return
+
             clean_log("🤖 Starting AI Agent analysis...")
-            
+
+            if not self._analyze_alert:
+                raise ProcessingError("Agent is not initialized")
+
             # Send to agent
-            agent_result = analyze_alert(payload_text)
+            agent_result = self._analyze_alert(payload_text)
             
             elapsed = time.time() - start_time
             

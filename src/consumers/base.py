@@ -3,7 +3,7 @@ import sys
 from abc import ABC, abstractmethod
 from typing import Any
 
-from confluent_kafka import Consumer, KafkaError, KafkaException, Message
+from confluent_kafka import Consumer, KafkaError, KafkaException, Message, OFFSET_END
 from prometheus_client import Counter, Histogram, start_http_server
 
 from src.config.settings import settings
@@ -35,6 +35,7 @@ class BaseConsumer(ABC):
         self.running = False
         self.consumer: Consumer | None = None
         self.logger = get_logger(self.__class__.__name__)
+        self._initial_assign_done = False
 
         # Setup signal handlers
         signal.signal(signal.SIGINT, self._signal_handler)
@@ -63,7 +64,7 @@ class BaseConsumer(ABC):
         """Start consuming messages."""
         try:
             self.consumer = self._create_consumer()
-            self.consumer.subscribe(self.topics)
+            self.consumer.subscribe(self.topics, on_assign=self._on_assign)
             self.running = True
 
             # Start Prometheus metrics server
@@ -79,6 +80,23 @@ class BaseConsumer(ABC):
             raise ConsumerError(f"Failed to start consumer: {e}") from e
         finally:
             self._cleanup()
+
+    def _on_assign(self, consumer: Consumer, partitions: list) -> None:
+        """Assign partitions; start from end on first assignment to skip backlog."""
+        if not self._initial_assign_done:
+            for partition in partitions:
+                partition.offset = OFFSET_END
+            self._initial_assign_done = True
+            self.logger.info(
+                "partition_assignment_seek_end",
+                partitions=[f"{p.topic}:{p.partition}" for p in partitions],
+            )
+        else:
+            self.logger.info(
+                "partition_assignment",
+                partitions=[f"{p.topic}:{p.partition}" for p in partitions],
+            )
+        consumer.assign(partitions)
 
     def _consume_loop(self) -> None:
         """Main consumption loop."""

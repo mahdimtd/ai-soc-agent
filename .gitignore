@@ -241,3 +241,7 @@ ipython_config.py
 certs
 
 # End of https://mrkandreev.name/snippets/gitignore-generator/#Python,Django,PyCharm+all,JupyterNotebooks,docker
+
+
+.vscode/
+
