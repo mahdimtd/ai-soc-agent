@@ -1,0 +1,12 @@
+- kibana.alert.rule.name
+- kibana.alert.rule.description  
+- kibana.alert.rule.severity
+- kibana.alert.risk_score
+- kibana.alert.reason
+- event.action
+- event.category
+- event.type
+- host.hostname (or host.name)
+- host.ip
+- user.name
+- @timestamp (or kibana.alert.original.time)
