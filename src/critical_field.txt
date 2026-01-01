@@ -1,12 +1,17 @@
 - kibana.alert.rule.name
-- kibana.alert.rule.description  
+ -kibana.alert.uuid
+ -kibana.alert.rule.uuid (rule_id)
+ -kibana.alert.rule.description  
+ -event.module (event.dataset)
 - kibana.alert.rule.severity
 - kibana.alert.risk_score
 - kibana.alert.reason
 - event.action
 - event.category
 - event.type
+-event.kind, event.outcome
 - host.hostname (or host.name)
-- host.ip
+- host.ip 
+-host.id
 - user.name
 - @timestamp (or kibana.alert.original.time)
