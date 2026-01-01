@@ -8,7 +8,7 @@ from toon_format import encode
 from src.consumers.base import BaseConsumer
 from src.utils.exceptions import ProcessingError
 from src.utils.logger import get_logger
-
+from src.soc_agents.soc_agent_langfuse import analyze_alert
 logger = get_logger(__name__)
 
 
@@ -28,7 +28,6 @@ class AlertsConsumer(BaseConsumer):
         self._analyze_alert: Optional[Callable[[str], str]] = None
 
         if self.enable_agent:
-            from src.soc_agent.soc_agent_langfuse import analyze_alert
             self._analyze_alert = analyze_alert
 
     def process_message(self, msg: Message) -> None:
