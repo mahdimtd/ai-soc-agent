@@ -125,46 +125,96 @@ Analyze the given alert and return a structured decision.
 
 
 # Test function
-def test_router():
+    
+def test_real_alert_text():
     router = TriageAgent()
-    
-    # Test case 1: Needs query
-    test_alert_1 = json.dumps({
-        "rule": "Brute Force Detection",
-        "user": "admin",
-        "failed_attempts": 20,
-        "source_ip": "192.168.1.100",
-        "timestamp": "2025-01-04T10:30:00Z"
-    })
-    
-    print("=" * 70)
-    print("Test 1: Brute Force Alert")
-    print("=" * 70)
-    result_1 = router.triage(test_alert_1)
-    print(f"Needs Query: {result_1.needs_query}")
-    print(f"Alert Type: {result_1.alert_type}")
-    print(f"Reasoning: {result_1.reasoning}")
-    print()
-    
-    # Test case 2: No query needed
-    test_alert_2 = json.dumps({
-        "rule": "Malware Detected",
-        "file_name": "malicious.exe",
-        "file_hash": "5d41402abc4b2a76b9719d911017c592",
-        "signature": "Trojan.Win32.Generic",
-        "action_taken": "File quarantined",
-        "detection_time": "2025-01-04T10:35:00Z"
-    })
-    
-    print("=" * 70)
-    print("Test 2: Malware Alert")
-    print("=" * 70)
-    result_2 = router.triage(test_alert_2)
-    print(f"Needs Query: {result_2.needs_query}")
-    print(f"Alert Type: {result_2.alert_type}")
-    print(f"Reasoning: {result_2.reasoning}")
-    print()
 
+    real_alert = r"""
+kibanaalertseverity: medium
+agent:
+  name: mahdi-ROG-Strix-G512LU-G512LU
+  id: 6982da15-974e-4271-a1d5-9b33b4ce097a
+  ephemeralid: 3c9f4b66-2d5b-4d52-9c19-9d1a4d8a1b22
+  type: auditbeat
+  version: 8.19.8
+ecs:
+  version: 8.0.0
+
+kibanaalertrulename: Obfuscated Command Execution (base64 | bash)
+kibanaalertruledescription: "Detects base64-decoded commands piped into a shell. This rule can be triggered by legitimate automation using base64 for configuration or payload transport."
+kibanaalertruleproducer: siem
+kibanaalertruleto: now
+kibanaalertrulefrom: now-2m
+kibanaalertriskscore: 47
+kibanaalertworkflowstatus: open
+
+kibanaalertreason: "process event with process base64, parent process backup_runner.sh, by root on mahdi-rog-strix-g512lu-g512lu triggered alert Obfuscated Command Execution (base64 | bash)."
+tags[3]: "linux,auditbeat,execution,automation"
+eventkind: signal
+
+event:
+  module: auditd
+  action: executed
+  category[1]: process
+  type[1]: start
+  outcome: success
+
+host:
+  hostname: mahdi-ROG-Strix-G512LU-G512LU
+  os:
+    name: Ubuntu
+    version: 24.04.3 LTS (Noble Numbat)
+  ip: 172.23.11.23
+
+user:
+  name: root
+  id: "0"
+
+# Context embedded directly in the alert (self-contained evidence)
+orchestration:
+  job:
+    name: "nightly-backup"
+    id: "backup-2026-01-04"
+  change_window:
+    approved: true
+    ticket_id: "CHG-10421"
+  owner_team: "IT-OPS"
+
+process:
+  name: base64
+  executable: /usr/bin/base64
+  pid: 44010
+  commandline: "base64 -d /etc/backup/enc_config.b64"
+  args[3]: base64,"-d","/etc/backup/enc_config.b64"
+  parent:
+    name: backup_runner.sh
+    executable: /usr/local/bin/backup_runner.sh
+    pid: 43998
+    commandline: "/usr/local/bin/backup_runner.sh --job nightly-backup"
+    user:
+      name: root
+      id: "0"
+
+file:
+  path: "/etc/backup/enc_config.b64"
+  owner: root
+  mode: "0640"
+  hash:
+    sha256: "9c1d6a0f8d7e6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1908f7e6d5c4b3a2f1e0d9"
+
+service:
+  type: auditd
+
+kibanaalertoriginaltime: "2026-01-04T12:28:44.030Z"
+esindex: .internal.alerts-security.alerts-default-000001
+
+
+"""  
+
+    result = router.triage(real_alert)
+    print("Needs Query:", result.needs_query)
+    print("Alert Type:", result.alert_type)
+    print("Reasoning:", result.reasoning)
 
 if __name__ == "__main__":
-    test_router()
+    test_real_alert_text()
