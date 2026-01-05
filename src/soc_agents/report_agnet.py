@@ -113,10 +113,10 @@ A concise closing paragraph synthesizing the overall assessment, explaining why 
 """
     def report(self,alert_json: str) -> str:
         messages=[
-            SystemMessage = (content=self.system_prompt),
-            HumanMessage = (content=f"Alert:\n{alert_json}")
+            SystemMessage(content=self.system_prompt),
+            HumanMessage(content=f"Alert:\n{alert_json}")
         ]
     
-    response = llm.invoke(messages)
-    return response.content
+        response = llm.invoke(messages)
+        return response.content
 
