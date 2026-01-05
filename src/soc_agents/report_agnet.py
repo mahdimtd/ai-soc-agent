@@ -24,8 +24,7 @@ You are a senior SOC Analyst operating in a SIEM environment.
 Your output must be concise, technically accurate, and suitable for Tier-1 and Tier-2 review.
 
 # Input
-You will receive a single SIEM alert in JSON format.
-Treat this alert as the only source of truth.
+You will receive a single SIEM alert.Treat this alert as the only source of truth.
 Do NOT assume the existence of external enrichment, historical correlation, additional logs, or threat intelligence unless they are explicitly present in the alert JSON.
 
 # Task
@@ -112,4 +111,4 @@ A concise closing paragraph synthesizing the overall assessment, explaining why 
     
     response = llm.invoke(messages)
     return response.content
-    
+

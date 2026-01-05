@@ -40,7 +40,7 @@ llm = ChatOllama(
 
 #bind structured output to agent
 llm_with_structure = llm.with_structured_output(Triage_Structure)
-
+  
 class TriageAgent:
     def __init__(self):
         self.llm = llm_with_structure
@@ -111,7 +111,7 @@ Analyze the given alert and return a structured decision.
         Route an alert to determine if it needs ES query
         
         Args:
-            alert_json: Alert in JSON string format
+            raw_alert: Alert in key-value format
             
         Returns:
             TriageStructure with needs_query, reasoning, and alert_type
@@ -122,5 +122,5 @@ Analyze the given alert and return a structured decision.
         ]
         decision = self.llm.invoke(messages)
         return decision
-
+    
 
