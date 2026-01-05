@@ -244,4 +244,6 @@ certs
 
 
 .vscode/
+src/soc_agents/testing.ipynb
+
 
