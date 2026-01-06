@@ -1,0 +1,5 @@
+from toon_format import decode
+
+alert_uuid = AlertIDExtractor.extract_alert_id(
+    decode(raw_alert)  # Convert TOON to dict first
+)

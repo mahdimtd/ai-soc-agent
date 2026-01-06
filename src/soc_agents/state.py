@@ -2,10 +2,11 @@
 from typing import TypedDict, Optional,Annotated
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
-
+from typing import TypedDict, Optional, Annotated, Dict, Any
 class MultiAgentState(TypedDict):
     """state of multiagent workflow"""
     raw_alert : str
+    alert_uuid: Optional[Dict[str, Any]]
     needs_query: Optional[bool]
     triage_reasoning: Optional[str]
     alert_type: Optional[str]

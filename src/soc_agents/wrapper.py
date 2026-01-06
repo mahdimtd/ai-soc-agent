@@ -25,6 +25,7 @@ def analyze_alert(alert_json: str) -> str:
     # Prepare initial state for LangGraph
     initial_state: MultiAgentState = {
         "raw_alert": alert_json,
+        "alert_uuid": None,
         "needs_query": None,
         "triage_reasoning": None,
         "alert_type": None,

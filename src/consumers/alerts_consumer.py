@@ -8,8 +8,9 @@ from toon_format import encode
 from src.consumers.base import BaseConsumer
 from src.utils.exceptions import ProcessingError
 from src.utils.logger import get_logger
-# from src.soc_agents.soc_agent_langfuse import analyze_alert
 from src.soc_agents.wrapper import analyze_alert
+from toon_format import decode
+import re
 
 logger = get_logger(__name__)
 
@@ -20,7 +21,19 @@ def clean_log(message: str):
     print(f"[{timestamp}] {message}")
     sys.stdout.flush()
 
+def extract_alert_uuid(toon_text: str) -> str:
+    try:
+        alert_dict = decode(toon_text)
+        return alert_dict.get("kibanaalertuuid", "Unknown")
+    except:
+        return "Unknown"
 
+# def extract_alert_id(toon_text: str) -> Optional[str]:
+#     # Search for: kibanaalertuuid: <value>
+#     match = re.search(r'kibanaalertuuid:\s*["\']?([a-f0-9-]+)["\']?', toon_text)
+#     if match:
+#         return match.group(1)
+#     return None
 class AlertsConsumer(BaseConsumer):
     """Consumer for Elasticsearch alerts topic (RAW mode)."""
 
@@ -41,11 +54,14 @@ class AlertsConsumer(BaseConsumer):
                 return
 
             payload_text = raw_value.decode("utf-8", errors="replace")
-            
+            alert_uuid = extract_alert_uuid(payload_text)
+
             # Clean production logs
             clean_log("📨 New alert received")
+            clean_log(f"🚩 Alert UUID: {alert_uuid}")
             clean_log(f"   Offset: {msg.offset()}")
             clean_log(f"   Partition: {msg.partition()}")
+            
             if not self.enable_agent:
                 # Convert Kafka payload to TOON before printing (raw mode).
                 try:
@@ -68,23 +84,15 @@ class AlertsConsumer(BaseConsumer):
             elapsed = time.time() - start_time
             
             # Display results
-            clean_log(f"✅ Analysis completed in {elapsed:.1f}s")
             clean_log("=" * 70)
-            clean_log("🔍 Agent Response:")
+            clean_log(f"⏱️  Processing time: {elapsed:.1f}s")
+            clean_log("=" * 70)
             print()
             print(agent_result)
             print()
             clean_log("=" * 70)
+            clean_log("✓ Ready for next alert")
             print()
-            
-            # logger.info(
-            #     "soc_agent_result",
-            #     topic=msg.topic(),
-            #     partition=msg.partition(),
-            #     offset=msg.offset(),
-            #     result=agent_result,
-            #     processing_time=round(elapsed, 2)
-            # )
 
         except Exception as e:
             elapsed = time.time() - start_time
