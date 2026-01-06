@@ -16,43 +16,6 @@ triage_agent = TriageAgent()
 report_agent = ReportAgent()
 
 
-def extract_alert_uuid(toon_text: str) -> Optional[str]:
-    """Extract kibanaalertuuid from TOON format"""
-    try:
-        alert_dict = decode(toon_text)
-        return alert_dict.get("kibanaalertuuid")
-    except:
-        return None
-# def extract_alert_uuid(state: MultiAgentState) -> Dict[str, Any]:
-#     """
-#     First node: Extract alert UUID from raw alert.
-    
-#     This node:
-#     1. Extracts alert UUID (kibanaalertuuid)
-#     2. Updates state with extracted information
-    
-#     Args:
-#         state: Current workflow state
-        
-#     Returns:
-#         Updated state with alert_uuid and alert_metadata
-#     """
-    
-#     raw_alert = state.get("raw_alert", "")
-    
-#     if not raw_alert:
-#         logger.warning("extract_alert_metadata_no_raw_alert")
-#         return {
-#             "alert_uuid": None,
-#             "alert_metadata": {}
-#         }
-    
-#     alert_uuid = AlertIDExtractor.extract_alert_id(raw_alert)
-        
-    
-#     return {
-#         "alert_uuid": alert_uuid,
-#     }
 
 
 def triage_node(state: MultiAgentState) -> dict:
@@ -104,13 +67,11 @@ def after_triage(state: MultiAgentState) -> str:
 graph = StateGraph(MultiAgentState)
 
 #adding nodes
-graph.add_node("extract_uuid", extract_alert_uuid)
 graph.add_node("triage",triage_node)
 graph.add_node("report",report_node)
 graph.add_node("no_report",no_report)
 
-graph.add_edge(START, "extract_uuid")
-graph.add_edge("extract_uuid", "triage") 
+graph.add_edge(START, "triage")
 graph.add_conditional_edges("triage",
         after_triage,
         {
