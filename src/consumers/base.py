@@ -50,12 +50,12 @@ class BaseConsumer(ABC):
         """Create and configure Kafka consumer."""
         try:
             config = settings.get_kafka_config()
-            self.logger.info(
-                "creating_consumer",
-                bootstrap_servers=config["bootstrap.servers"],
-                security_protocol=config["security.protocol"],
-                group_id=config["group.id"],
-            )
+            # self.logger.info(
+            #     "creating_consumer",
+            #     bootstrap_servers=config["bootstrap.servers"],
+            #     security_protocol=config["security.protocol"],
+            #     group_id=config["group.id"],
+            # )
             return Consumer(config)
         except Exception as e:
             raise ConfigurationError(f"Failed to create consumer: {e}") from e
@@ -70,9 +70,9 @@ class BaseConsumer(ABC):
             # Start Prometheus metrics server
             if settings.metrics_enabled:
                 start_http_server(settings.metrics_port)
-                self.logger.info("metrics_server_started", port=settings.metrics_port)
+                # self.logger.info("metrics_server_started", port=settings.metrics_port)
 
-            self.logger.info("consumer_started", topics=self.topics)
+            # self.logger.info("consumer_started", topics=self.topics)
             self._consume_loop()
 
         except Exception as e:
@@ -87,15 +87,15 @@ class BaseConsumer(ABC):
             for partition in partitions:
                 partition.offset = OFFSET_END
             self._initial_assign_done = True
-            self.logger.info(
-                "partition_assignment_seek_end",
-                partitions=[f"{p.topic}:{p.partition}" for p in partitions],
-            )
-        else:
-            self.logger.info(
-                "partition_assignment",
-                partitions=[f"{p.topic}:{p.partition}" for p in partitions],
-            )
+        #     self.logger.info(
+        #         "partition_assignment_seek_end",
+        #         partitions=[f"{p.topic}:{p.partition}" for p in partitions],
+        #     )
+        # else:
+        #     self.logger.info(
+        #         "partition_assignment",
+        #         partitions=[f"{p.topic}:{p.partition}" for p in partitions],
+        #     )
         consumer.assign(partitions)
 
     def _consume_loop(self) -> None:
@@ -139,12 +139,12 @@ class BaseConsumer(ABC):
         """Process a single message."""
         try:
             with message_processing_time.labels(topic=msg.topic()).time():
-                self.logger.debug(
-                    "message_received",
-                    topic=msg.topic(),
-                    partition=msg.partition(),
-                    offset=msg.offset(),
-                )
+                # self.logger.debug(
+                #     "message_received",
+                #     topic=msg.topic(),
+                #     partition=msg.partition(),
+                #     offset=msg.offset(),
+                # )
 
                 self.process_message(msg)
                 messages_consumed.labels(topic=msg.topic(), status="success").inc()

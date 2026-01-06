@@ -6,7 +6,7 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 load_dotenv()
 import os
-print(os.getenv("KAFKA_BOOTSTRAP_SERVERS"))
+# print(os.getenv("KAFKA_BOOTSTRAP_SERVERS"))
 class Settings(BaseSettings):
     """Application settings with environment variable support."""
 

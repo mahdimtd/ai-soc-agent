@@ -8,7 +8,9 @@ from toon_format import encode
 from src.consumers.base import BaseConsumer
 from src.utils.exceptions import ProcessingError
 from src.utils.logger import get_logger
-from src.soc_agents.soc_agent_langfuse import analyze_alert
+# from src.soc_agents.soc_agent_langfuse import analyze_alert
+from src.soc_agents.wrapper import analyze_alert
+
 logger = get_logger(__name__)
 
 
@@ -75,15 +77,14 @@ class AlertsConsumer(BaseConsumer):
             clean_log("=" * 70)
             print()
             
-            # Keep detailed logs for debugging (optional)
-            logger.info(
-                "soc_agent_result",
-                topic=msg.topic(),
-                partition=msg.partition(),
-                offset=msg.offset(),
-                result=agent_result,
-                processing_time=round(elapsed, 2)
-            )
+            # logger.info(
+            #     "soc_agent_result",
+            #     topic=msg.topic(),
+            #     partition=msg.partition(),
+            #     offset=msg.offset(),
+            #     result=agent_result,
+            #     processing_time=round(elapsed, 2)
+            # )
 
         except Exception as e:
             elapsed = time.time() - start_time
