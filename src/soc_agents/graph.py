@@ -17,9 +17,9 @@ def triage_node(state: MultiAgentState) -> dict:
     Node 1:passing alert into triage agent.
     """
     
-    alert_json = state["raw_alert"]
+    a = state["raw_alert"]
 
-    triage_result = triage_agent.triage(alert_json)
+    triage_result = triage_agent.triage(a)
 
      
     return {
@@ -43,7 +43,7 @@ def report_node(state: MultiAgentState) -> dict:
 
 def no_report(state: MultiAgentState) -> dict:
     """
-    Current phase: if needs_query=True, we stop here (later you will route to query agents).
+    Current phase: if needs_query=True, we stop here (next version we can solve this).
     """
     return {
         "final_report": "For analysing this alert we need more context from SIEM. Currently, I am working on it. ",

@@ -117,6 +117,6 @@ A concise closing paragraph synthesizing the overall assessment, explaining why 
             HumanMessage(content=f"Alert:\n{alert_json}")
         ]
     
-        response = llm.invoke(messages)
+        response = self.llm.invoke(messages)
         return response.content
 
