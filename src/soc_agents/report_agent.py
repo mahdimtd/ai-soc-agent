@@ -11,6 +11,7 @@ os.environ.pop('NO_PROXY', None)
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_ollama import ChatOllama
 from dotenv import load_dotenv
+from src.soc_agents.langfuse_monitoring import get_langfuse_handler
 load_dotenv()
 
 llm = ChatOllama(
@@ -24,6 +25,7 @@ class ReportAgent:
     def __init__(self):
         self.llm = llm
         self.system_prompt = self._build_system_prompt()
+        self.langfuse_handler = get_langfuse_handler()
     def _build_system_prompt(self) -> str:
         return """
 
@@ -117,6 +119,15 @@ A concise closing paragraph synthesizing the overall assessment, explaining why 
             HumanMessage(content=f"Alert:\n{alert_json}")
         ]
     
-        response = self.llm.invoke(messages)
+        response = self.llm.invoke(messages,
+        config={
+                "callbacks": [self.langfuse_handler],
+                 "metadata": {
+                        "agent": "report_agent",
+                        "task": "generate_report"
+                        },
+                        "tags": ["soc", "report", "analysis"]
+                    }
+        )      
         return response.content
 

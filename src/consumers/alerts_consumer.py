@@ -11,7 +11,7 @@ from src.consumers.base import BaseConsumer
 from src.utils.exceptions import ProcessingError
 from src.utils.logger import get_logger
 from src.soc_agents.wrapper import analyze_alert
-
+    
 logger = get_logger(__name__)
 
 def clean_log(message: str):

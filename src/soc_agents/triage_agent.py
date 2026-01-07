@@ -1,5 +1,4 @@
 #In the name of GOD
-
 import os 
 os.environ.pop('http_proxy', None)
 os.environ.pop('https_proxy', None)
@@ -12,6 +11,7 @@ os.environ.pop('NO_PROXY', None)
 import json
 from typing import TypedDict,Literal
 from pydantic import BaseModel,Field
+from src.soc_agents.langfuse_monitoring import get_langfuse_handler
 from langchain_core.messages import HumanMessage,SystemMessage
 from langchain_ollama import ChatOllama
 from dotenv import load_dotenv
@@ -45,6 +45,7 @@ class TriageAgent:
     def __init__(self):
         self.llm = llm_with_structure
         self.system_prompt = self._build_system_prompt()
+        self.langfuse_handler = get_langfuse_handler()
 
     def _build_system_prompt(self) -> str:
         return """
@@ -120,7 +121,16 @@ Analyze the given alert and return a structured decision.
             SystemMessage(content=self.system_prompt),
             HumanMessage(content=f"Alert to Analyze:\n{alert_json}")
         ]
-        decision = self.llm.invoke(messages)
+        decision = self.llm.invoke(messages,
+                        config={
+                            "callbacks":[self.langfuse_handler],
+                            "metadata":{
+                                "agent":"triage_agent",
+                                "task":"alert_routing"
+                            },
+                            "tags":["soc","triage","alert_analysis"]
+                        }
+                        )
         return decision
     
 
