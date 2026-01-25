@@ -24,7 +24,6 @@ def triage_node(state: MultiAgentState) -> dict:
             "alert_type": triage_result.alert_type,
         }
     except Exception as e:
-        # Log the full error trace for debugging
         print(f"Error in triage_node: {e}")
         traceback.print_exc()
         
@@ -95,7 +94,7 @@ graph.add_conditional_edges(
         "needs_query": "no_report",
     },
 )
-
+#To DO: inja bayad bad az ezafe shodan agent queryzan thagir konad!
 graph.add_edge("no_report", END)
 graph.add_edge("report", END)
 

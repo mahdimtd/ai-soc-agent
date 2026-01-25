@@ -115,7 +115,7 @@ class AlertsConsumer(BaseConsumer):
                 raise ProcessingError("Agent is not initialized")
 
             # Send payload to agent
-            agent_result = self._analyze_alert(payload_text)
+            agent_result = self._analyze_alert(payload_text, alert_uuid=alert_uuid)
             elapsed = time.time() - start_time
 
             # Display results

@@ -19,6 +19,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 #output for first agent
+#inja bayad khoroji monaseb baraye agent search bezarim
+#ta ba hamon query bzane va nabayad kol alert to bedi behesh!
 class Triage_Structure(BaseModel):
     "defining structured output for first agent"
     needs_query: bool = Field(
@@ -45,8 +47,9 @@ class TriageAgent:
     def __init__(self):
         self.llm = llm_with_structure
         self.system_prompt = self._build_system_prompt()
-        self.langfuse_handler = get_langfuse_handler()
-
+#in prompt ride! bayad bakhsh NEEDS_QUERY ba bakhsh Examples edghame beshan.
+#ezafe kardan tozih baray agent search va query
+#hatman az Chain of Tought estefade kon ba mesal behesh bego.
     def _build_system_prompt(self) -> str:
         return """
 You are a SOC alert routing specialist in SIEM environment.
@@ -121,16 +124,9 @@ Analyze the given alert and return a structured decision.
             SystemMessage(content=self.system_prompt),
             HumanMessage(content=f"Alert to Analyze:\n{alert_json}")
         ]
-        decision = self.llm.invoke(messages,
-                        config={
-                            "callbacks":[self.langfuse_handler],
-                            "metadata":{
-                                "agent":"triage_agent",
-                                "task":"alert_routing"
-                            },
-                            "tags":["soc","triage","alert_analysis"]
-                        }
-                        )
+        decision = self.llm.invoke(messages)
         return decision
     
 
+# aya niaze dar HumanMessage hatman begim "Alert to Analyze:" ?! fek konam beshe hazvesh kard.
+# ba avaz kardan prompt va test kardan best practice peyda kon
