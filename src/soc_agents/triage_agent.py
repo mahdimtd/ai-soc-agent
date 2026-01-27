@@ -11,7 +11,6 @@ os.environ.pop('NO_PROXY', None)
 import json
 from typing import TypedDict,Literal
 from pydantic import BaseModel,Field
-from src.soc_agents.langfuse_monitoring import get_langfuse_handler
 from langchain_core.messages import HumanMessage,SystemMessage
 from langchain_ollama import ChatOllama
 from dotenv import load_dotenv
