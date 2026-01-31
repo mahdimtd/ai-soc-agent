@@ -14,12 +14,14 @@ from pydantic import BaseModel,Field
 from langchain_core.messages import HumanMessage,SystemMessage
 from langchain_ollama import ChatOllama
 from dotenv import load_dotenv
+import httpx
+import warnings
+
+
 
 load_dotenv()
 
-#output for first agent
-#inja bayad khoroji monaseb baraye agent search bezarim
-#ta ba hamon query bzane va nabayad kol alert to bedi behesh!
+
 class Triage_Structure(BaseModel):
     "defining structured output for first agent"
     needs_query: bool = Field(
@@ -32,11 +34,10 @@ class Triage_Structure(BaseModel):
         description="Type of alert (e.g., 'authentication', 'malware', 'network')"
     )
     
-#welcome llm
 llm = ChatOllama(
     model = "qwen2.5:32b-instruct",
     temperature=0.0,
-    base_url = os.getenv("Amin_RAAY_API_BASE")   
+    base_url = os.getenv("Amin_RAAY_API_BASE"),
     )
 
 #bind structured output to agent

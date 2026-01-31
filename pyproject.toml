@@ -341,6 +341,7 @@ dependencies = [
     "yarl==1.22.0",
     "zipp==3.23.0",
     "zstandard==0.25.0",
+    "chainlit>=2.9.6",
 ]
 
 [project.optional-dependencies]

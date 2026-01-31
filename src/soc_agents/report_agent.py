@@ -11,12 +11,15 @@ os.environ.pop('NO_PROXY', None)
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_ollama import ChatOllama
 from dotenv import load_dotenv
+import httpx
+import warnings
 load_dotenv()
 
 llm = ChatOllama(
     model = "qwen2.5:32b-instruct",
     temperature=0.0,
-    base_url = os.getenv("Amin_RAAY_API_BASE")
+    base_url = os.getenv("Amin_RAAY_API_BASE"),
+
 )
 
 #ambiguity in preambleas(suitable for Tier-1 and Tier-2 ) what is suitable mean?what is suitable for tier 1,2?

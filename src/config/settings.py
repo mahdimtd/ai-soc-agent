@@ -68,7 +68,7 @@ class Settings(BaseSettings):
 
     # Topic Configuration
     kafka_alerts_topic: str = Field(
-        default="es_alerts_.internal.alerts-security.alerts-default-000001",
+        default="es_alerts_.internal.alerts-security.alerts-default-000002",
         description="Alerts topic name"
     )
 
