@@ -87,16 +87,15 @@ class BaseConsumer(ABC):
             for partition in partitions:
                 partition.offset = OFFSET_END
             self._initial_assign_done = True
-        #     self.logger.info(
-        #         "partition_assignment_seek_end",
-        #         partitions=[f"{p.topic}:{p.partition}" for p in partitions],
-        #     )
-        # else:
-        #     self.logger.info(
-        #         "partition_assignment",
-        #         partitions=[f"{p.topic}:{p.partition}" for p in partitions],
-        #     )
-        consumer.assign(partitions)
+            self.logger.info(
+                "partition_assignment_seek_end",
+                partitions=[f"{p.topic}:{p.partition}" for p in partitions],
+            )
+        else:
+            self.logger.info(
+                "partition_assignment",
+                partitions=[f"{p.topic}:{p.partition}" for p in partitions],
+            )
 
     def _consume_loop(self) -> None:
         """Main consumption loop."""

@@ -114,7 +114,7 @@ class Settings(BaseSettings):
             "bootstrap.servers": self.kafka_bootstrap_servers,
             "security.protocol": self.kafka_security_protocol,
             "group.id": self.kafka_group_id,
-            "auto.offset.reset": self.kafka_auto_offset_reset,
+            "auto.offset.reset": "latest",
             "enable.auto.commit": self.kafka_enable_auto_commit,
             "auto.commit.interval.ms": self.kafka_auto_commit_interval_ms,
             "session.timeout.ms": self.kafka_session_timeout_ms,

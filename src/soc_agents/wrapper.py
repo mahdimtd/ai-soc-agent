@@ -12,9 +12,8 @@ os.environ.pop('NO_PROXY', None)
 
 from langfuse.langchain import CallbackHandler
 from langfuse import get_client
-from src.soc_agents.graph import app
-from src.soc_agents.state import MultiAgentState
-
+from .graph import app
+from .state import MultiAgentState
 langfuse = get_client()
 langfuse_handler = CallbackHandler()
 
