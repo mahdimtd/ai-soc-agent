@@ -1,5 +1,5 @@
 [project]
-name = "ai-soc-agent"
+name = "soc-agent"
 version = "0.1.0"
 description = "AI agent for SOC/SIEM"
 requires-python = ">=3.11"
@@ -380,3 +380,16 @@ addopts = "--cov=src --cov-report=html --cov-report=term"
 
 [tool.hatch.build.targets.wheel]
 include = ["src/**"]
+
+[tool.uv.workspace]
+members = [
+    ".",
+]
+
+[tool.uv.sources]
+soc-agent = { workspace = true, editable = true }
+
+[dependency-groups]
+dev = [
+    "soc-agent",
+]

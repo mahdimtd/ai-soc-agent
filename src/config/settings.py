@@ -1,6 +1,8 @@
 # Added by Codex per request.
 from pathlib import Path
+from datetime import datetime
 from typing import Literal
+import uuid
 from dotenv import load_dotenv
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -41,13 +43,13 @@ class Settings(BaseSettings):
 
     # Consumer Configuration
     kafka_group_id: str = Field(
-        default="alert-consumer-group-v2",
-        description="Consumer group ID"
+        default_factory=lambda: f"soc-ai-realtime-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}",
+        description="Dynamic consumer group for realtime alerts"
     )
-    # Determines where to start if no committed offset exists for the group.
-    kafka_auto_offset_reset: Literal["earliest", "latest"] = Field(
+    
+    kafka_auto_offset_reset: str = Field(
         default="latest",
-        description="Auto offset reset policy"
+        description="Offset reset policy"
     )
     kafka_enable_auto_commit: bool = Field(
         default=True,

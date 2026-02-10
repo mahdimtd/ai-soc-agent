@@ -4,19 +4,6 @@ import ssl
 import httpx
 import warnings
 
-ssl._create_default_https_context = ssl._create_unverified_context
-
-original_init = httpx.Client.__init__
-
-def insecure_init(self, *args, **kwargs):
-    if 'verify' not in kwargs:
-        kwargs['verify'] = False
-    if 'trust_env' not in kwargs:
-        kwargs['trust_env'] = False
-        
-    original_init(self, *args, **kwargs)
-
-httpx.Client.__init__ = insecure_init
 
 os.environ.pop('http_proxy', None)
 os.environ.pop('https_proxy', None)
@@ -91,7 +78,7 @@ def main():
     
     # Header
     log_clean("=" * 70)
-    log_clean("AI SOC Agent - Powered by Aminraay CyberSecurity")
+    log_clean("AI SOC Agent - Powered by AminRaay CyberSecurity")
     log_clean("=" * 70)
     
     # Connection info

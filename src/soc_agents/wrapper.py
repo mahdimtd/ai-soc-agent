@@ -41,5 +41,6 @@ def analyze_alert(alert_json: str, alert_uuid: str = "unknown") -> str:
     }
     
     result = app.invoke(initial_state, config={"callbacks": [langfuse_handler]})
+    # result = app.invoke(initial_state, config={"callbacks": []})
     
     return result.get("final_report", "No report generated")
