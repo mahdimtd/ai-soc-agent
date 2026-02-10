@@ -11,8 +11,7 @@
 ![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-blueviolet.svg)
 ![LangChain MCP Adapters](https://img.shields.io/badge/LangChain%20MCP%20Adapters-0.6%2B-9cf.svg)
 ![Ollama](https://img.shields.io/badge/Ollama-000000?style=flat&logo=ollama&logoColor=white)
-![vLLM](https://img.shields.io/badge/vLLM-000000?style=flat&logo=vllm&logoColor=white)
-
+![vLLM](https://img.shields.io/badge/vLLM-0.15+-orange.svg)
 
 AI SOC Agent is an intelligent Security Operations Center (SOC) tool designed to consume raw Elasticsearch alerts from a Kafka topic, perform automated triage using AI agents, fetch additional context from Elasticsearch if needed, and generate detailed security reports. It leverages LangGraph for multi-agent workflows, Ollama for local LLM inference (using models like Qwen2.5), and integrates with SIEM environments (e.g., Elastic Stack) for enhanced alert analysis.
 
