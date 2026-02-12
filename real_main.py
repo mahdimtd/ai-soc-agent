@@ -4,7 +4,6 @@ import ssl
 import httpx
 import warnings
 
-
 os.environ.pop('http_proxy', None)
 os.environ.pop('https_proxy', None)
 os.environ.pop('all_proxy', None)
