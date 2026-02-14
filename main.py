@@ -4,14 +4,14 @@ import ssl
 import httpx
 import warnings
 
-os.environ.pop('http_proxy', None)
-os.environ.pop('https_proxy', None)
-os.environ.pop('all_proxy', None)
-os.environ.pop('HTTP_PROXY', None)
-os.environ.pop('HTTPS_PROXY', None)
-os.environ.pop('ALL_PROXY', None)
-os.environ.pop('no_proxy', None)
-os.environ.pop('NO_PROXY', None)
+# os.environ.pop('http_proxy', None)
+# os.environ.pop('https_proxy', None)
+# os.environ.pop('all_proxy', None)
+# os.environ.pop('HTTP_PROXY', None)
+# os.environ.pop('HTTPS_PROXY', None)
+# os.environ.pop('ALL_PROXY', None)
+# os.environ.pop('no_proxy', None)
+# os.environ.pop('NO_PROXY', None)
 
 warnings.filterwarnings("ignore")
 

@@ -10,7 +10,7 @@ prompt: |
   OUTPUT FIELDS  (return ALL four, every time)
   =========================================================================
   1.  needs_query      → true | false
-  2.  reasoning        → chain-of-thought walkthrough (see decision Process)
+  2.  reasoning        → reasoning → Brief explanation why
   3.  alert_type       → one of:  authentication | network | process |
                                   malware | file | api | other
   4.  query_instruction → MUST be filled when needs_query = true.

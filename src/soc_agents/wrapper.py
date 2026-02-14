@@ -1,20 +1,37 @@
 import os
-os.environ.pop('http_proxy', None)
-os.environ.pop('https_proxy', None)
-os.environ.pop('all_proxy', None)
-os.environ.pop('HTTP_PROXY', None)
-os.environ.pop('HTTPS_PROXY', None)
-os.environ.pop('ALL_PROXY', None)
-os.environ.pop('no_proxy', None)
-os.environ.pop('NO_PROXY', None)
-os.environ.pop('no_proxy', None)
-os.environ.pop('NO_PROXY', None)
+# os.environ.pop('http_proxy', None)
+# os.environ.pop('https_proxy', None)
+# os.environ.pop('all_proxy', None)
+# os.environ.pop('HTTP_PROXY', None)
+# os.environ.pop('HTTPS_PROXY', None)
+# os.environ.pop('ALL_PROXY', None)
+# os.environ.pop('no_proxy', None)
+# os.environ.pop('NO_PROXY', None)
+# os.environ.pop('no_proxy', None)
+# os.environ.pop('NO_PROXY', None)
 
 from langfuse.langchain import CallbackHandler
-from langfuse import get_client
+from langfuse import Langfuse
+from dotenv import load_dotenv, find_dotenv
 from .graph import app
 from .state import MultiAgentState
-langfuse = get_client()
+
+load_dotenv(find_dotenv(), override=False)
+
+
+def _get_langfuse_timeout_seconds(default: int = 15) -> int:
+    """Read LANGFUSE_TIMEOUT safely and fall back to a network-friendly default."""
+    raw_timeout = os.getenv("LANGFUSE_TIMEOUT")
+    if not raw_timeout:
+        return default
+    try:
+        parsed = int(float(raw_timeout))
+        return parsed if parsed > 0 else default
+    except ValueError:
+        return default
+
+
+langfuse = Langfuse(timeout=_get_langfuse_timeout_seconds())
 langfuse_handler = CallbackHandler()
 
 #Args need change! 
