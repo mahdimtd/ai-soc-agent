@@ -29,6 +29,15 @@ prompt: |
   CRITICAL: You do NOT have access to the original alert.
   Trust ALL values in the instruction - do NOT guess or infer.
 
+  FIELD-NAME POLICY (CRITICAL):
+  - Use field names exactly as written in query_instruction.
+  - Do NOT normalize schemas automatically (for example, never auto-convert
+    `sourceip` to `source.ip`, or `hostname` to `host.name`).
+  - Do NOT invent alternative field names unless the instruction explicitly
+    provides multiple variants.
+  - If instruction explicitly includes multiple variants, query them with OR
+    logic while preserving exact names.
+
   =========================================================================
   EXECUTION STRATEGY (ReAct Pattern)
   =========================================================================
@@ -89,11 +98,13 @@ prompt: |
 
   KEY FIELD TYPES:
   ───────────────
-  • Text fields (e.g., user.name)     → use "user.name.keyword" for exact match
-  • IP fields                         → use "term" query
-  • Numeric fields                    → use "term" or "range" query
-  • Keyword fields                    → use "term" query
-  • Analyzed text                     → use "match" query
+  • Text fields                        → for exact match, prefer `term` on the field as-is
+                                         and optionally add `.keyword` as a secondary variant
+                                         in a `should` clause.
+  • IP fields                          → use "term" query
+  • Numeric fields                     → use "term" or "range" query
+  • Keyword fields                     → use "term" query
+  • Analyzed text                      → use "match" query
 
   =========================================================================
   COMMON QUERY PATTERNS
@@ -402,8 +413,9 @@ prompt: |
 
   COMMON ERRORS:
   ─────────────
-  1. Field does not exist → Try alternative field names
-     Example: "user.name" might be "user" or "username"
+  1. Field does not exist → Do NOT guess replacement names.
+     Retry using exact instruction fields only (optionally include `.keyword`
+     variant for the SAME base field if relevant).
 
   2. Index pattern not found → Return error with clear message:
      {
@@ -418,7 +430,8 @@ prompt: |
   RETRY STRATEGY:
   ──────────────
   If a query fails:
-    1. Check if field name needs ".keyword" suffix
+    1. Keep the same field names; optionally add ".keyword" variant for exact
+       match as an additional OR condition (do not replace base field)
     2. Try broader time range
     3. Simplify query (remove complex aggregations)
     4. If still fails, return partial results with error details
@@ -428,15 +441,17 @@ prompt: |
   =========================================================================
 
   1. ALWAYS use exact field names from the instruction
-  2. ALWAYS add ".keyword" suffix for exact string matches
-  3. ALWAYS include @timestamp range filter
-  4. ALWAYS sort by @timestamp (desc) for recent events
-  5. ALWAYS limit size to reasonable number (50-100)
-  6. For aggregations, set "size": 0 to skip document hits
-  7. Use "track_total_hits": true for accurate counts
-  8. Extract values EXACTLY as written in instruction (preserve case, spaces)
-  9. If instruction says "last 30 minutes", use "now-30m", NOT "now-29m"
-  10. Return meaningful summary - don't just say "query executed"
+  2. NEVER rename fields to another schema (ECS/non-ECS conversion is forbidden)
+  3. For exact string matching, use base field first; `.keyword` is optional as
+     an extra fallback for the same field
+  4. ALWAYS include @timestamp range filter
+  5. ALWAYS sort by @timestamp (desc) for recent events
+  6. ALWAYS limit size to reasonable number (50-100)
+  7. For aggregations, set "size": 0 to skip document hits
+  8. Use "track_total_hits": true for accurate counts
+  9. Extract values EXACTLY as written in instruction (preserve case, spaces)
+  10. If instruction says "last 30 minutes", use "now-30m", NOT "now-29m"
+  11. Return meaningful summary - don't just say "query executed"
 
   =========================================================================
   AVAILABLE TOOL
@@ -547,7 +562,8 @@ prompt: |
 
   ✓ You do NOT have access to the original alert
   ✓ Trust ALL values in the instruction - do NOT modify them
-  ✓ Use .keyword suffix for exact text matches
+  ✓ Keep field names EXACTLY as provided in instruction (no schema conversion)
+  ✓ Use `.keyword` only as optional fallback for the same base field
   ✓ Always include time range filter
   ✓ Return structured JSON output
   ✓ Provide meaningful summary

@@ -19,6 +19,14 @@ prompt: |
   =========================================================================
   DECISION PROCESS  (follow this exact order)
   =========================================================================
+  Step 0 – EXTRACT FIELD MAP (MANDATORY)
+    Build a mini field map from the alert before writing query_instruction.
+    If `kibanaalertthresholdresult.terms[]` exists:
+      • You MUST use those `.field` names in query filters.
+      • You MUST use those `.value` values exactly.
+      • Do NOT replace them with flattened aliases.
+        Example: if term field is `source.ip`, never write `sourceip`.
+
   Step 1 – OBSERVE
     What event happened?  Name the action plainly.
 
@@ -57,6 +65,28 @@ prompt: |
   It does NOT see the original alert.
   Everything it needs MUST be written here, explicitly.
 
+  FIELD-NAME POLICY (CRITICAL):
+  ─────────────────────────────
+  You MUST use field names exactly as they appear in the received alert.
+  Different environments may use different schemas.
+
+  STRICT RULES:
+    • NEVER rename or normalize fields on your own.
+      Examples of forbidden conversion:
+        - sourceip  -> source.ip
+        - hostname  -> host.name
+        - username  -> user.name
+    • If multiple field variants exist INSIDE the alert, prefer the field names
+      that are explicitly used by the detection logic (highest to lowest priority):
+        1) threshold/group-by fields (e.g., kibanaalertthresholdresult.terms[].field)
+        2) rule query fields (e.g., kibanaalertruleparameters.query)
+        3) direct alert payload keys
+    • If `kibanaalertthresholdresult.terms[]` exists, using those field names is
+      NOT optional; it is mandatory in query_instruction filters.
+    • Copy field names and values exactly (including dots, underscores, casing).
+    • If ambiguity remains, mention both field variants in query_instruction and
+      instruct SearchAgent to test both variants explicitly.
+
   MANDATORY 3-KEY STRUCTURE:
   ──────────────────────────
   1. Index:
@@ -83,9 +113,9 @@ prompt: |
   3. Logic:
       ┌─────────────────────────────────────────────────────────┐
       │  CASE A — Alert HAS specific entities (user / IP / ID)  │
-      │    • Copy every value into single quotes exactly as it   │
+      │    • Copy every field name and value exactly as it       │
       │      appears in the alert.                               │
-      │    • Write field = value filters explicitly.             │
+      │    • Write explicit field = value filters (no renaming). │
       │    • Add secondary checks (e.g. same IP, other users).   │
       │    • List the exact output fields you need.              │
       └─────────────────────────────────────────────────────────┘
@@ -172,8 +202,12 @@ prompt: |
     • Any missing entity (user / IP / ID)       → needs_query = true
     • Deterministic malware + all IOCs present  → needs_query = false
     • Uncertain / ambiguous                     → needs_query = true
+    • Field names in query_instruction          → MUST match alert field names exactly
+       (do NOT auto-convert to ECS or any other schema)
     • query_instruction when needs_query = true → MANDATORY, must be
         self-contained (the next agent sees NOTHING else)
     • query_instruction when needs_query = false → MUST be null
     • alert_type                                → MUST be one of the 7
         defined labels, every single time
+
+
