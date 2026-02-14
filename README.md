@@ -21,7 +21,7 @@ AI SOC Agent is a Kafka-driven SOC pipeline that consumes Elasticsearch security
 - [Prerequisites](#prerequisites)
 - [Quick Start (uv)](#quick-start-uv)
 - [Configuration](#configuration)
-- [Run Modes](#run-modes)
+- [Run Options](#run-options)
 - [Infrastructure Stack (Optional)](#infrastructure-stack-optional)
 - [Testing](#testing)
 - [Troubleshooting](#troubleshooting)
@@ -29,31 +29,27 @@ AI SOC Agent is a Kafka-driven SOC pipeline that consumes Elasticsearch security
 - [License](#license)
 
 ## Overview
-- Ingests alerts from Kafka topic `KAFKA_ALERTS_TOPIC`.
-- Extracts alert identifier (for traceability).
-- Runs a LangGraph pipeline:
-  - `TriageAgent`: decide if extra context is needed.
-  - `SearchAgent`: execute Elasticsearch queries via `search_documents` MCP tool.
-  - `ReportAgent`: produce final SOC report in Markdown.
-- Exposes Prometheus metrics from the consumer process.
+- Recommended app runtime is the Streamlit dashboard (`dashboard.py`).
+- Dashboard consumes alerts from Kafka topic `KAFKA_ALERTS_TOPIC` and renders them live.
+- For each alert, `ReportAgent` generates a streaming AI SOC analysis report.
+- Advanced backend pipeline (`main.py`) still exists for full triage/search/report orchestration.
 
 ## Architecture
 ![Flow Diagram](flow.png)
 
 ## How It Works
-1. `main.py` validates Kafka connectivity and agent initialization.
-2. `src/consumers/alerts_consumer.py` polls Kafka and decodes each message.
-3. `src/soc_agents/wrapper.py` sends the alert into the LangGraph app.
-4. `src/soc_agents/graph.py` routes:
-   - `triage -> report` when no query is needed.
-   - `triage -> search -> report` when enrichment is required.
-5. `src/soc_agents/search_agent.py` calls Elasticsearch MCP server over stdio.
-6. Final report is printed to stdout (and can be traced through Langfuse callbacks if configured).
+1. `dashboard.py` starts a Streamlit UI and creates a Kafka consumer.
+2. New alerts are polled from Kafka and shown in the dashboard.
+3. `ReportAgent` receives raw alert JSON and streams report tokens to the UI in real time.
+4. Analysts can inspect both raw alert payload and generated AI report in one place.
+
+Note: The full LangGraph pipeline (`triage -> search -> report`) remains available in backend runner files, but dashboard mode is the recommended way to run the app.
 
 ## Repository Structure
 ```text
 .
-├── main.py                          # Main runtime (AI pipeline enabled)
+├── dashboard.py                     # Recommended Streamlit app runtime
+├── main.py                          # Advanced backend runtime (LangGraph pipeline)
 ├── src/
 │   ├── config/settings.py           # Env-backed app settings
 │   ├── consumers/                   # Kafka consumer logic
@@ -69,13 +65,14 @@ AI SOC Agent is a Kafka-driven SOC pipeline that consumes Elasticsearch security
 ## Prerequisites
 - Python `>=3.11`
 - `uv` installed: https://docs.astral.sh/uv/
+- `streamlit` installed in environment
 - Kafka reachable from this host
-- Elasticsearch reachable from this host
 - Ollama-compatible endpoint hosting model `qwen2.5:32b-instruct`
 - System libs for Kafka client (`librdkafka`) on Linux
 
 Optional:
 - Langfuse credentials for tracing
+- Elasticsearch reachable from this host
 - Docker + Docker Compose for full local lab stack under `infrastructure/`
 
 ## Quick Start (uv)
@@ -90,38 +87,33 @@ cd AI_SOC_Agent
 uv sync --frozen
 ```
 
-3. Ensure MCP server source exists at `src/vendor/elasticsearch-mcp-server`:
+3. Install Streamlit (if it is not already installed):
 ```bash
-test -f src/vendor/elasticsearch-mcp-server/src/server.py || \
-git clone https://github.com/cr7258/elasticsearch-mcp-server.git src/vendor/elasticsearch-mcp-server
+uv pip install streamlit
 ```
 
 4. Create `.env` in project root (see [Configuration](#configuration)).
 
-5. Run the full AI SOC pipeline:
+5. Run the dashboard app:
 ```bash
-uv run python main.py
+uv run streamlit run dashboard.py
 ```
 
 Expected behavior:
-- Kafka connection check
-- Agent initialization check
-- Consumer starts and waits for alerts
-- Each alert is triaged, optionally enriched, and reported
+- Streamlit starts locally (usually `http://localhost:8501`)
+- Dashboard waits for incoming Kafka alerts
+- Each new alert appears in UI, then AI report is streamed live
 
 ## Configuration
 The application reads environment values from `.env` (`dotenv` + Pydantic settings).
 
-### Required Variables (for AI pipeline)
+### Required Variables (Dashboard Runtime)
 | Variable | Required | Description |
 |---|---|---|
 | `KAFKA_BOOTSTRAP_SERVERS` | Yes | Kafka bootstrap address (example: `localhost:9095`) |
 | `KAFKA_SECURITY_PROTOCOL` | Yes | `PLAINTEXT`, `SSL`, or `SASL_SSL` |
 | `KAFKA_ALERTS_TOPIC` | Yes | Source topic for alerts |
 | `Amin_RAAY_API_BASE` | Yes | LLM API base URL used by agents (note exact key casing) |
-| `ES_HOST2` | Yes | Elasticsearch URL used by SearchAgent |
-| `ES_USERNAME2` | Yes | Elasticsearch username |
-| `ES_PASSWORD2` | Yes | Elasticsearch password |
 
 ### Common Optional Variables
 | Variable | Default | Description |
@@ -137,6 +129,20 @@ The application reads environment values from `.env` (`dotenv` + Pydantic settin
 | `METRICS_ENABLED` | `true` | Enable Prometheus exporter |
 | `METRICS_PORT` | `9090` | Metrics endpoint port |
 | `LANGFUSE_TIMEOUT` | `15` | Langfuse client timeout |
+
+### SSL Variables (Required when using `SSL`/`SASL_SSL`)
+| Variable | Description |
+|---|---|
+| `KAFKA_SSL_CA_LOCATION` | CA cert path |
+| `KAFKA_SSL_CERT_LOCATION` | Client cert path |
+| `KAFKA_SSL_KEY_LOCATION` | Client key path |
+
+### Additional Variables (Only for full backend search pipeline)
+| Variable | Description |
+|---|---|
+| `ES_HOST2` | Elasticsearch URL used by SearchAgent |
+| `ES_USERNAME2` | Elasticsearch username |
+| `ES_PASSWORD2` | Elasticsearch password |
 
 ### Example `.env`
 ```dotenv
@@ -156,33 +162,32 @@ METRICS_PORT=9090
 
 Amin_RAAY_API_BASE=http://localhost:11434
 
+# Only needed for full backend search pipeline:
 ES_HOST2=https://localhost:9200
 ES_USERNAME2=elastic
 ES_PASSWORD2=change-me
 ```
 
-## Run Modes
-### 1) Full AI pipeline (recommended)
+## Run Options
+### 1) Dashboard app (recommended)
+```bash
+uv run streamlit run dashboard.py
+```
+This is the recommended analyst-facing runtime.
+
+### 2) Full backend pipeline (advanced/optional)
 ```bash
 uv run python main.py
 ```
-This path enables triage/search/report flow.
+Use this when you specifically want the backend LangGraph flow (`triage -> search -> report`) in terminal mode.
 
-### 2) CLI utilities (`src/kafka.py`)
+### 3) CLI utilities (advanced/optional)
 ```bash
 uv run python src/kafka.py check-config
 uv run python src/kafka.py test-connection --topic <TOPIC_NAME>
 uv run python src/kafka.py consume-alerts
 ```
 Note: `consume-alerts` in this CLI currently runs with `enable_agent=False` (debug/no AI analysis).
-
-### 3) Legacy Streamlit dashboard (optional)
-`dashboard._old.py` contains Streamlit logic but `streamlit` is not pinned in `pyproject.toml`.
-If needed:
-```bash
-uv pip install streamlit
-uv run streamlit run dashboard._old.py
-```
 
 ## Infrastructure Stack (Optional)
 For a local ELK + Kafka lab:
@@ -218,11 +223,12 @@ uv run python test/langfuse_test.py
 There is no stable offline unit-test suite in this repository yet.
 
 ## Troubleshooting
-- `Missing required Elasticsearch env vars`: ensure `ES_HOST2`, `ES_USERNAME2`, `ES_PASSWORD2` are set.
+- `ModuleNotFoundError: streamlit`: run `uv pip install streamlit`.
+- `Missing required Elasticsearch env vars`: only relevant for full backend search pipeline; set `ES_HOST2`, `ES_USERNAME2`, `ES_PASSWORD2`.
 - `Prompt file not found`: verify files under `src/prompts/` were not moved.
 - SSL file validation error: confirm paths in `KAFKA_SSL_*` exist.
 - No alerts consumed: verify topic name and producer path.
-- MCP server not found: ensure `src/vendor/elasticsearch-mcp-server/src/server.py` exists.
+- MCP server not found: only relevant for full backend search pipeline; ensure `src/vendor/elasticsearch-mcp-server/src/server.py` exists.
 - Metrics port conflict: change `METRICS_PORT`.
 
 ## Contributing
