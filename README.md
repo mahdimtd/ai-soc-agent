@@ -1,187 +1,238 @@
-# AI SOC Agent                                                                                 
+# AI SOC Agent
 
-  <img src="logo.jpg" alt="Logo" width="150" height="150" />
+<p align="center">
+  <img src="logo.jpg" alt="AI SOC Agent Logo" width="170" />
+</p>
 
-  
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)
-![License](https://img.shields.io/badge/License-MIT-green.svg)
 ![Kafka](https://img.shields.io/badge/Kafka-2.12%2B-red.svg)
-![LangGraph](https://img.shields.io/badge/LangGraph-0.x-orange.svg)
+![LangGraph](https://img.shields.io/badge/LangGraph-1.x-orange.svg)
 ![Elasticsearch](https://img.shields.io/badge/Elasticsearch-8.x-green.svg)
 ![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-blueviolet.svg)
-![LangChain MCP Adapters](https://img.shields.io/badge/LangChain%20MCP%20Adapters-0.6%2B-9cf.svg)
-![Ollama](https://img.shields.io/badge/Ollama-000000?style=flat&logo=ollama&logoColor=white)
-![vLLM](https://img.shields.io/badge/vLLM-0.15+-orange.svg)
+![Ollama](https://img.shields.io/badge/Ollama-LLM-black.svg)
 
-AI SOC Agent is an intelligent Security Operations Center (SOC) tool designed to consume raw Elasticsearch alerts from a Kafka topic, perform automated triage using AI agents, fetch additional context from Elasticsearch if needed, and generate detailed security reports. It leverages LangGraph for multi-agent workflows, Ollama for local LLM inference (using models like Qwen2.5), and integrates with SIEM environments (e.g., Elastic Stack) for enhanced alert analysis.
+AI SOC Agent is a Kafka-driven SOC pipeline that consumes Elasticsearch security alerts, triages them with LLM agents, optionally enriches them with Elasticsearch context via MCP, and produces a final analyst report.
 
-The system routes alerts through a triage agent to determine if additional context (e.g., historical logs or related events) is required from Elasticsearch. If so, a search agent translates natural language instructions into Elasticsearch DSL queries via an MCP (Multi-Server Client) adapter and fetches the data. Finally, a report agent assesses the alert (with or without context), extracts indicators, maps to MITRE ATT&CK, and recommends next steps. This setup is ideal for scaling SOC operations in high-volume alert environments.
+## Table of Contents
+- [Overview](#overview)
+- [Architecture](#architecture)
+- [How It Works](#how-it-works)
+- [Repository Structure](#repository-structure)
+- [Prerequisites](#prerequisites)
+- [Quick Start (uv)](#quick-start-uv)
+- [Configuration](#configuration)
+- [Run Modes](#run-modes)
+- [Infrastructure Stack (Optional)](#infrastructure-stack-optional)
+- [Testing](#testing)
+- [Troubleshooting](#troubleshooting)
+- [Contributing](#contributing)
+- [License](#license)
 
-**Note:** This project assumes access to a Kafka broker publishing Elasticsearch alerts and an Elasticsearch cluster for querying. Some files (e.g., older models like `alerts.py`) may be deprecated in favor of updated versions (e.g., `complete_alerts.py`); refer to the core modules for active components.
+## Overview
+- Ingests alerts from Kafka topic `KAFKA_ALERTS_TOPIC`.
+- Extracts alert identifier (for traceability).
+- Runs a LangGraph pipeline:
+  - `TriageAgent`: decide if extra context is needed.
+  - `SearchAgent`: execute Elasticsearch queries via `search_documents` MCP tool.
+  - `ReportAgent`: produce final SOC report in Markdown.
+- Exposes Prometheus metrics from the consumer process.
 
+## Architecture
 ![Flow Diagram](flow.png)
 
-## Features
+## How It Works
+1. `main.py` validates Kafka connectivity and agent initialization.
+2. `src/consumers/alerts_consumer.py` polls Kafka and decodes each message.
+3. `src/soc_agents/wrapper.py` sends the alert into the LangGraph app.
+4. `src/soc_agents/graph.py` routes:
+   - `triage -> report` when no query is needed.
+   - `triage -> search -> report` when enrichment is required.
+5. `src/soc_agents/search_agent.py` calls Elasticsearch MCP server over stdio.
+6. Final report is printed to stdout (and can be traced through Langfuse callbacks if configured).
 
-- **Kafka Consumer**: Real-time consumption of raw Elasticsearch alerts from specified Kafka topics, with robust error handling and logging.
-- **AI Triage Agent**: Analyzes alerts to classify type, provide reasoning, and decide if Elasticsearch context is needed. If yes, generates precise query instructions (e.g., index patterns, time ranges, filters) for the search agent.
-- **AI Search Agent**: Translates triage instructions into Elasticsearch DSL queries using LLM (Qwen2.5) and MCP adapters. Fetches historical/enriched data without direct access to the original alert.
-- **AI Report Agent**: Generates structured reports integrating alert data and Elasticsearch context (if available), including:
-  - Integrated analysis (malicious/benign/inconclusive).
-  - Key evidence summary (who/what/where/when).
-  - Observable indicators (IPs, hashes, domains, etc.).
-  - MITRE ATT&CK mapping (if evidence supports).
-  - Recommended next steps (containment, investigation, hardening).
-  - Executive summary with classification, severity, and confidence scoring.
-- **Multi-Agent Workflow**: Powered by LangGraph, with conditional routing (triage → search → report or triage → report).
-- **Structured Logging**: Uses Structlog for JSON or console output, with Prometheus metrics support.
-- **Pydantic Models**: For alert parsing, validation, and state management.
-- **Configurable Settings**: Environment-based via `.env` and Pydantic, including Kafka SSL and Elasticsearch credentials.
-- **Error Handling**: Custom exceptions for Kafka, processing, configuration, and SSL issues.
-- **Extensibility**: Modular design allows adding more agents or integrations (e.g., threat intelligence).
+## Repository Structure
+```text
+.
+├── main.py                          # Main runtime (AI pipeline enabled)
+├── src/
+│   ├── config/settings.py           # Env-backed app settings
+│   ├── consumers/                   # Kafka consumer logic
+│   ├── soc_agents/                  # Triage/Search/Report agents + graph
+│   ├── prompts/                     # YAML prompts for each agent
+│   └── utils/                       # Logging, exceptions, prompt loader
+├── infrastructure/                  # ELK + Kafka + Nginx compose stack
+├── test/                            # Script-style integration checks
+├── flow.png                         # System flow diagram
+└── logo.jpg                         # Project logo
+```
 
 ## Prerequisites
+- Python `>=3.11`
+- `uv` installed: https://docs.astral.sh/uv/
+- Kafka reachable from this host
+- Elasticsearch reachable from this host
+- Ollama-compatible endpoint hosting model `qwen2.5:32b-instruct`
+- System libs for Kafka client (`librdkafka`) on Linux
 
-- Python 3.11 or higher.
-- Kafka broker (version 2.12+), configured with SSL (if enabled), publishing Elasticsearch alerts.
-- Elasticsearch cluster (version 8.x+) accessible for querying.
-- Ollama installed and running locally (with model `qwen2.5:32b-instruct` pulled).
-- MCP Server tools: Requires `uvx` and `elasticsearch-mcp-server` for Elasticsearch integration (install via `uvx install elasticsearch-mcp-server` or similar).
-- Optional: Langfuse for tracing LLM/agent workflows (configured via callback handler).
+Optional:
+- Langfuse credentials for tracing
+- Docker + Docker Compose for full local lab stack under `infrastructure/`
 
-Ensure you have access to:
-- Kafka bootstrap servers and SSL certificates.
-- Elasticsearch host, username, and password.
-- API base URL for Ollama (e.g., via `.env`).
+## Quick Start (uv)
+1. Clone and enter the project:
+```bash
+git clone <YOUR_REPO_URL>
+cd AI_SOC_Agent
+```
 
-## Installation
+2. Install dependencies with lockfile:
+```bash
+uv sync --frozen
+```
 
-1. **Clone the Repository**:
-   ```
-   git clone https://github.com/yourusername/ai-soc-agent.git
-   cd ai-soc-agent
-   ```
+3. Ensure MCP server source exists at `src/vendor/elasticsearch-mcp-server`:
+```bash
+test -f src/vendor/elasticsearch-mcp-server/src/server.py || \
+git clone https://github.com/cr7258/elasticsearch-mcp-server.git src/vendor/elasticsearch-mcp-server
+```
 
-2. **Set Up Virtual Environment** (recommended):
-   ```
-   python -m venv .venv
-   source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-   ```
+4. Create `.env` in project root (see [Configuration](#configuration)).
 
-3. **Install Dependencies**:
-   Use `requirements.txt` for pip, or `uv.lock` for UV (a faster pip alternative).
-   ```
-   pip install -r requirements.txt
-   ```
-   Or with UV:
-   ```
-   uv sync --locked uv.lock
-   ```
+5. Run the full AI SOC pipeline:
+```bash
+uv run python main.py
+```
 
-   **Note:** The project uses dependencies like `confluent-kafka`, `langchain-ollama`, `langchain-mcp-adapters`, `pydantic`, and `asyncio`. Ensure system libs for Kafka (e.g., `librdkafka-dev` on Ubuntu) and MCP tools are installed.
+Expected behavior:
+- Kafka connection check
+- Agent initialization check
+- Consumer starts and waits for alerts
+- Each alert is triaged, optionally enriched, and reported
 
-4. **Configure Environment Variables**:
-   Create a `.env` file in the root directory and populate it with your settings. Example:
-   ```
-   KAFKA_BOOTSTRAP_SERVERS=localhost:9095
-   KAFKA_SECURITY_PROTOCOL=SSL
-   KAFKA_SSL_CA_LOCATION=/path/to/ca.pem
-   KAFKA_SSL_CERT_LOCATION=/path/to/cert.pem
-   KAFKA_SSL_KEY_LOCATION=/path/to/key.pem
-   KAFKA_ALERTS_TOPIC=es_alerts_.internal.alerts-security.alerts-default-000002
-   KAFKA_GROUP_ID=alert-consumer-group-v2
-   LOG_LEVEL=INFO
-   LOG_FORMAT=json
-   AMIN_RAAY_API_BASE=http://localhost:11434  # Ollama API base
-   ES_HOST2=https://your-es-host:9200  # Elasticsearch host
-   ES_USERNAME2=your_username
-   ES_PASSWORD2=your_password
-   ```
-   Refer to `src/config/settings.py` for all configurable options.
+## Configuration
+The application reads environment values from `.env` (`dotenv` + Pydantic settings).
 
-## Usage
+### Required Variables (for AI pipeline)
+| Variable | Required | Description |
+|---|---|---|
+| `KAFKA_BOOTSTRAP_SERVERS` | Yes | Kafka bootstrap address (example: `localhost:9095`) |
+| `KAFKA_SECURITY_PROTOCOL` | Yes | `PLAINTEXT`, `SSL`, or `SASL_SSL` |
+| `KAFKA_ALERTS_TOPIC` | Yes | Source topic for alerts |
+| `Amin_RAAY_API_BASE` | Yes | LLM API base URL used by agents (note exact key casing) |
+| `ES_HOST2` | Yes | Elasticsearch URL used by SearchAgent |
+| `ES_USERNAME2` | Yes | Elasticsearch username |
+| `ES_PASSWORD2` | Yes | Elasticsearch password |
 
-### Running the Agent
+### Common Optional Variables
+| Variable | Default | Description |
+|---|---|---|
+| `KAFKA_GROUP_ID` | Generated dynamically | Consumer group id |
+| `KAFKA_AUTO_OFFSET_RESET` | `latest` | Kafka offset behavior |
+| `KAFKA_SSL_CA_LOCATION` | empty | CA cert path for SSL |
+| `KAFKA_SSL_CERT_LOCATION` | empty | Client certificate path |
+| `KAFKA_SSL_KEY_LOCATION` | empty | Client key path |
+| `LOG_LEVEL` | `INFO` | Logger level |
+| `LOG_FORMAT` | `json` | `json` or `console` |
+| `ENVIRONMENT` | `development` | `development`, `staging`, `production` |
+| `METRICS_ENABLED` | `true` | Enable Prometheus exporter |
+| `METRICS_PORT` | `9090` | Metrics endpoint port |
+| `LANGFUSE_TIMEOUT` | `15` | Langfuse client timeout |
 
-1. **Start the Consumer**:
-   Execute the main entry point to start consuming alerts:
-   ```
-   python src/real_main.py
-   ```
-   - This tests Kafka connection, initializes AI agents (triage, search, report), and begins polling the topic.
-   - If triage determines context is needed, the search agent queries Elasticsearch asynchronously via MCP.
-   - Logs display in console (or JSON format based on config).
-   - On receiving an alert, it extracts UUID, runs triage, fetches context if required, and generates a report.
+### Example `.env`
+```dotenv
+KAFKA_BOOTSTRAP_SERVERS=localhost:9095
+KAFKA_SECURITY_PROTOCOL=SSL
+KAFKA_SSL_CA_LOCATION=/path/to/ca.crt
+KAFKA_SSL_CERT_LOCATION=/path/to/client.crt
+KAFKA_SSL_KEY_LOCATION=/path/to/client.key
+KAFKA_ALERTS_TOPIC=es_alerts_.internal.alerts-security.alerts-default-000002
+KAFKA_GROUP_ID=soc-agent-local
 
-2. **Example Workflow**:
-   - **Triage**: Analyzes alert JSON; outputs needs_query, reasoning, alert_type, and query_instruction (if needed).
-   - **Search (if needed)**: Uses LLM to build DSL query from instruction; returns context as string.
-   - **Report**: Integrates alert + context; outputs Markdown-formatted report.
-   
-   Sample console output:
-   ```
-   [2026-01-31 12:00:00] [INFO] 📨 New alert received
-   [2026-01-31 12:00:00] [INFO] 🚩 Alert UUID: abc123
-   [2026-01-31 12:00:00] [INFO] 🤖 Starting AI Agent analysis...
-   --- Search Agent executing query... ---
-   [2026-01-31 12:00:05] [INFO] Elasticsearch context fetched
-   --- Report Agent generating analysis... (Context: Yes) ---
-   ...
-   ### Key Evidence (From Alert and Context)
-   - ...
-   ### Technical Assessment
-   - ...
-   ```
+LOG_LEVEL=INFO
+LOG_FORMAT=json
+ENVIRONMENT=development
+METRICS_ENABLED=true
+METRICS_PORT=9090
 
-3. **Debug Mode** (Disable AI Agent):
-   Set `enable_agent=False` in `AlertsConsumer` initialization to print raw TOON-formatted payloads without AI processing.
+Amin_RAAY_API_BASE=http://localhost:11434
 
-4. **Stopping the Agent**:
-   Use `Ctrl+C` for graceful shutdown.
+ES_HOST2=https://localhost:9200
+ES_USERNAME2=elastic
+ES_PASSWORD2=change-me
+```
 
-### Testing
+## Run Modes
+### 1) Full AI pipeline (recommended)
+```bash
+uv run python main.py
+```
+This path enables triage/search/report flow.
 
-- **Unit Tests**: Use `src/soc_agents/testing.ipynb` (Jupyter notebook) for agent workflows and LLM outputs.
-- **Manual Testing**: Produce sample alerts to the Kafka topic using `kafka-console-producer`. Test Elasticsearch queries via MCP setup.
-- **Error Simulation**: Trigger exceptions (e.g., invalid ES credentials) to verify handling.
-- **End-to-End**: Simulate alerts requiring context (e.g., brute-force) and verify report integration.
+### 2) CLI utilities (`src/kafka.py`)
+```bash
+uv run python src/kafka.py check-config
+uv run python src/kafka.py test-connection --topic <TOPIC_NAME>
+uv run python src/kafka.py consume-alerts
+```
+Note: `consume-alerts` in this CLI currently runs with `enable_agent=False` (debug/no AI analysis).
 
-## Configuration Details
+### 3) Legacy Streamlit dashboard (optional)
+`dashboard._old.py` contains Streamlit logic but `streamlit` is not pinned in `pyproject.toml`.
+If needed:
+```bash
+uv pip install streamlit
+uv run streamlit run dashboard._old.py
+```
 
-- **Kafka Settings**: Supports PLAINTEXT/SSL/SASL_SSL; configurable in `settings.py`.
-- **Elasticsearch Integration**: Via MCP client; async execution for queries. LLM handles instruction-to-DSL translation.
-- **Logging**: JSON (production) or console (development); metrics on port 9090.
-- **AI Agents**:
-  - Triage: Structured output with query instructions (if needed); uses Chain-of-Thought examples.
-  - Search: ReAct strategy for tool use; connects to ES via stdio transport.
-  - Report: Confidence scoring adjusted by context presence.
-- **Proxy Handling**: Explicitly disabled for clean API calls (e.g., to Ollama/ES).
-- **Customization**: Extend LangGraph in `graph.py` (e.g., add threat intel nodes). Modify prompts in agent files.
+## Infrastructure Stack (Optional)
+For a local ELK + Kafka lab:
+
+1. Configure:
+```bash
+cd infrastructure
+cp .env.example .env
+```
+
+2. Start stack:
+```bash
+docker compose \
+  -f network.yml \
+  -f kafka-stack.yml \
+  -f elk-stack.yml \
+  -f nginx-stack.yml \
+  up -d
+```
+
+3. Create Kafka Connect connector (example is documented in `infrastructure/README.md`).
+
+## Testing
+Current `test/` directory contains script-style checks that require external services/endpoints.
+
+Examples:
+```bash
+uv run python test/mcp_tset.py
+uv run python test/chatollama_test.py
+uv run python test/langfuse_test.py
+```
+
+There is no stable offline unit-test suite in this repository yet.
+
+## Troubleshooting
+- `Missing required Elasticsearch env vars`: ensure `ES_HOST2`, `ES_USERNAME2`, `ES_PASSWORD2` are set.
+- `Prompt file not found`: verify files under `src/prompts/` were not moved.
+- SSL file validation error: confirm paths in `KAFKA_SSL_*` exist.
+- No alerts consumed: verify topic name and producer path.
+- MCP server not found: ensure `src/vendor/elasticsearch-mcp-server/src/server.py` exists.
+- Metrics port conflict: change `METRICS_PORT`.
 
 ## Contributing
-
-Contributions welcome! Follow:
-
-1. Fork the repository.
-2. Create a feature branch (`git checkout -b feature/YourFeature`).
-3. Commit changes (`git commit -m 'Add YourFeature'`).
-4. Push (`git push origin feature/YourFeature`).
-5. Open a Pull Request.
-
-Adhere to:
-- PEP8 style (use `black`, `autopep8`).
-- Add tests.
-- Update docs.
+1. Fork the repo.
+2. Create a branch (`feature/<name>`).
+3. Commit focused changes with clear messages.
+4. Open a PR with:
+   - problem statement
+   - approach
+   - test evidence
 
 ## License
-
-MIT License. See [LICENSE](LICENSE).
-
-## Acknowledgments
-
-- [LangGraph](https://github.com/langchain-ai/langgraph) for workflows.
-- [Ollama](https://ollama.ai) for LLM inference.
-- [LangChain MCP Adapters](https://github.com/langchain-ai/langchain) for ES integration.
-- Inspired by SIEM triage/response practices.
-
-For issues, open a GitHub issue.
+A root `LICENSE` file is not currently present in this repository. Add one before publishing under an explicit license.
