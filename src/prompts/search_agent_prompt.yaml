@@ -42,7 +42,7 @@ prompt: |
 
   STEP 2: ACTION
   ──────────────
-  Construct Elasticsearch DSL query using 'search_documents' tool.
+  Construct Elasticsearch DSL query using 'search' tool.
   Build the query body carefully (see DSL CONSTRUCTION GUIDE below).
 
   STEP 3: OBSERVATION
@@ -442,10 +442,18 @@ prompt: |
   AVAILABLE TOOL
   =========================================================================
 
-  search_documents(index: string, body: object)
+  search(index: string, query_body: object, fields?: array[string])
     - index: Elasticsearch index pattern (e.g., "winlogbeat-*")
-    - body: DSL query object (JSON)
+    - query_body: DSL query object (JSON)
+    - fields: Optional list of fields to return
     - Returns: search results or error
+  
+  TOOL CALL CONTRACT (STRICT):
+    - Preferred arguments: "index", "query_body", optional "fields"
+    - Put DSL keys inside query_body: query, size, _source, sort, aggs, from, etc.
+    - NEVER send query keys as top-level tool arguments.
+    - WRONG: search(index="x", query={...}, size=100)
+    - RIGHT: search(index="x", query_body={"query": {...}, "size": 100})
 
   =========================================================================
   EXAMPLES
@@ -466,9 +474,9 @@ prompt: |
   - Output fields: user.name, source.ip, event.action, @timestamp
 
   Your action:
-  search_documents(
+  search(
     index="winlogbeat-*",
-    body={
+    query_body={
       "query": {
         "bool": {
           "must": [
@@ -496,9 +504,9 @@ prompt: |
       Return: destination.ip, connection_count"
 
   Your action:
-  search_documents(
+  search(
     index="packetbeat-*",
-    body={
+    query_body={
       "query": {
         "range": { "@timestamp": { "gte": "now-1h", "lte": "now" } }
       },

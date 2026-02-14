@@ -1,6 +1,7 @@
 # src/soc_agents/graph.py
 import traceback
 from langgraph.graph import StateGraph, START, END
+from langchain_core.runnables import RunnableConfig
 from .state import MultiAgentState
 from .report_agent import ReportAgent
 from .triage_agent import TriageAgent
@@ -13,7 +14,12 @@ search_agent = SearchAgent()
 
 # --- Nodes ---
 
-def triage_node(state: MultiAgentState) -> dict:
+def _extract_callbacks(config: RunnableConfig | None):
+    if not isinstance(config, dict):
+        return None
+    return config.get("callbacks")
+
+def triage_node(state: MultiAgentState, config: RunnableConfig | None = None) -> dict:
     """
     Node 1: Analyzes alert and decides routing.
     """
@@ -21,7 +27,8 @@ def triage_node(state: MultiAgentState) -> dict:
     try:
         raw_alert = state["raw_alert"]
         
-        triage_result = triage_agent.triage(raw_alert)
+        callbacks = _extract_callbacks(config)
+        triage_result = triage_agent.triage(raw_alert, callbacks=callbacks)
         end_time = time.time()
         print(f"Triage time: {end_time - start_time} seconds")
         return {
@@ -41,7 +48,7 @@ def triage_node(state: MultiAgentState) -> dict:
         }
 
 
-def search_node(state: MultiAgentState) -> dict:
+def search_node(state: MultiAgentState, config: RunnableConfig | None = None) -> dict:
     """
     Node 2: Connects to ELK via MCP to fetch context.
     """
@@ -53,7 +60,8 @@ def search_node(state: MultiAgentState) -> dict:
             return {"elasticsearch_context": "Error: No search instruction provided."}
             
         print(f"--- Search Agent executing query... ---")
-        result_dict = search_agent.search(instruction)
+        callbacks = _extract_callbacks(config)
+        result_dict = search_agent.search(instruction, callbacks=callbacks)
         end_time = time.time()
         print(f"Search time: {end_time - start_time} seconds")
         return result_dict # {"elasticsearch_context": "..."}
@@ -66,7 +74,7 @@ def search_node(state: MultiAgentState) -> dict:
         }
 
 
-def report_node(state: MultiAgentState) -> dict:
+def report_node(state: MultiAgentState, config: RunnableConfig | None = None) -> dict:
     """
     Node 3: Generates the final security report.
     """
@@ -78,7 +86,8 @@ def report_node(state: MultiAgentState) -> dict:
         
         print(f"--- Report Agent generating analysis... (Context: {'Yes' if es_context else 'No'}) ---")
 
-        report_text = report_agent.report(raw_alert, es_context)
+        callbacks = _extract_callbacks(config)
+        report_text = report_agent.report(raw_alert, es_context, callbacks=callbacks)
         end_time = time.time()
         print(f"Report time: {end_time - start_time} seconds")
         return {

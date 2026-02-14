@@ -57,7 +57,18 @@ def analyze_alert(alert_json: str, alert_uuid: str = "unknown") -> str:
         "messages": []
     }
     
-    result = app.invoke(initial_state, config={"callbacks": [langfuse_handler]})
-    # result = app.invoke(initial_state, config={"callbacks": []})
+    invoke_config = {
+        "run_name": "soc_alert_graph",
+        "metadata": {"alert_uuid": alert_uuid},
+        "tags": ["soc-agent", "langgraph", "alert-analysis"],
+        "callbacks": [langfuse_handler],
+    }
+    result = app.invoke(initial_state, config=invoke_config)
+
+    # Flush traces to backend so they appear quickly in Langfuse UI.
+    try:
+        langfuse.flush()
+    except Exception:
+        pass
     
     return result.get("final_report", "No report generated")

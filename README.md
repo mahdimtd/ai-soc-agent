@@ -140,9 +140,14 @@ The application reads environment values from `.env` (`dotenv` + Pydantic settin
 ### Additional Variables (Only for full backend search pipeline)
 | Variable | Description |
 |---|---|
-| `ES_HOST2` | Elasticsearch URL used by SearchAgent |
-| `ES_USERNAME2` | Elasticsearch username |
-| `ES_PASSWORD2` | Elasticsearch password |
+| `ES_URL` | Elasticsearch URL used by SearchAgent (preferred) |
+| `ES_HOST2` | Backward-compatible Elasticsearch URL alias |
+| `ES_API_KEY` | Elasticsearch API key (preferred auth method) |
+| `ES_USERNAME2` | Elasticsearch username (fallback auth) |
+| `ES_PASSWORD2` | Elasticsearch password (fallback auth) |
+| `ES_SSL_SKIP_VERIFY` | Set `true` for self-signed certificates |
+| `ELASTIC_MCP_DOCKER_IMAGE` | Local Docker image tag for official Elastic MCP server |
+| `ELASTIC_MCP_ENFORCE_LOCAL_IMAGE` | If `true` (default), app fails fast when image is missing locally |
 
 ### Example `.env`
 ```dotenv
@@ -163,10 +168,23 @@ METRICS_PORT=9090
 Amin_RAAY_API_BASE=http://localhost:11434
 
 # Only needed for full backend search pipeline:
-ES_HOST2=https://localhost:9200
+ES_URL=https://localhost:9200
 ES_USERNAME2=elastic
 ES_PASSWORD2=change-me
+ES_SSL_SKIP_VERIFY=true
+ELASTIC_MCP_DOCKER_IMAGE=ai-soc-elastic-mcp:0.4.6
+ELASTIC_MCP_ENFORCE_LOCAL_IMAGE=true
 ```
+
+### Production Note (No Internet at Runtime)
+SearchAgent now uses the official Elastic MCP Docker server.  
+For production/offline runtime, preload the image once during deployment:
+
+```bash
+bash scripts/setup_elastic_mcp_image.sh
+```
+
+This creates a local runtime tag (`ai-soc-elastic-mcp:0.4.6` by default), so normal app runs do not need internet.
 
 ## Run Options
 ### 1) Dashboard app (recommended)
@@ -224,11 +242,11 @@ There is no stable offline unit-test suite in this repository yet.
 
 ## Troubleshooting
 - `ModuleNotFoundError: streamlit`: run `uv pip install streamlit`.
-- `Missing required Elasticsearch env vars`: only relevant for full backend search pipeline; set `ES_HOST2`, `ES_USERNAME2`, `ES_PASSWORD2`.
+- `Missing required Elasticsearch env vars`: set `ES_URL` (or `ES_HOST2`) and auth (`ES_API_KEY` or username/password vars).
 - `Prompt file not found`: verify files under `src/prompts/` were not moved.
 - SSL file validation error: confirm paths in `KAFKA_SSL_*` exist.
 - No alerts consumed: verify topic name and producer path.
-- MCP server not found: only relevant for full backend search pipeline; ensure `src/vendor/elasticsearch-mcp-server/src/server.py` exists.
+- Docker image not found for MCP: run `bash scripts/setup_elastic_mcp_image.sh` and ensure `ELASTIC_MCP_DOCKER_IMAGE` points to a local image.
 - Metrics port conflict: change `METRICS_PORT`.
 
 ## Contributing

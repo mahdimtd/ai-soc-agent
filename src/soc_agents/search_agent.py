@@ -1,25 +1,18 @@
 # In the name of GOD
-import os
-# os.environ.pop('http_proxy', None)
-# os.environ.pop('https_proxy', None)
-# os.environ.pop('all_proxy', None)
-# os.environ.pop('HTTP_PROXY', None)
-# os.environ.pop('HTTPS_PROXY', None)
-# os.environ.pop('ALL_PROXY', None)
-# os.environ.pop('no_proxy', None)
-# os.environ.pop('NO_PROXY', None)
-
+import ast
 import asyncio
 import json
 import logging
-import sys
-from pathlib import Path
-from typing import Dict, Any, List, Optional
+import os
+import re
+import shutil
+import subprocess
+from typing import Any, Dict, List, Optional
 
-from dotenv import load_dotenv, find_dotenv
-from langchain_core.messages import HumanMessage, SystemMessage, AIMessage, ToolMessage
-from langchain_ollama import ChatOllama
+from dotenv import find_dotenv, load_dotenv
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_mcp_adapters.client import MultiServerMCPClient
+from langchain_ollama import ChatOllama
 
 from src.utils.prompt_loader import load_prompt
 
@@ -30,234 +23,565 @@ logger = logging.getLogger(__name__)
 llm = ChatOllama(
     model="qwen2.5:32b-instruct",
     temperature=0.0,
-    base_url=os.getenv("Amin_RAAY_API_BASE"),   
+    base_url=os.getenv("Amin_RAAY_API_BASE"),
     keep_alive="1h",
 )
 
 
 class SearchAgent:
     """
-    Elasticsearch Search Agent that translates natural language instructions
-    into Elasticsearch DSL queries and executes them.
-    
-    Supports:
-    - Single and multi-query execution
-    - Structured JSON output
-    - Error handling and retry logic
-    - Aggregations and complex queries
+    Elasticsearch Search Agent using official Elastic MCP server over Docker (stdio).
     """
-    
+
     def __init__(self):
         self.llm = llm
-        self.max_retries = 2
-        self.max_queries_per_instruction = 5  # safety limit
-        
+        self.max_queries_per_instruction = 5
+
         try:
             self.system_prompt = load_prompt("search_agent_prompt.yaml")
         except Exception as e:
             logger.error(f"Failed to load search prompt: {e}")
             raise
 
-        # Required env vars
-        self.es_host = os.getenv("ES_HOST2")
-        self.es_user = os.getenv("ES_USERNAME2")
-        self.es_pass = os.getenv("ES_PASSWORD2")
+        # Elasticsearch connection config
+        self.es_url = os.getenv("ES_URL") or os.getenv("ES_HOST2") or os.getenv("ES_HOST")
+        self.es_api_key = os.getenv("ES_API_KEY")
+        self.es_user = os.getenv("ES_USERNAME2") or os.getenv("ES_USERNAME")
+        self.es_pass = os.getenv("ES_PASSWORD2") or os.getenv("ES_PASSWORD")
+        self.es_ssl_skip_verify = os.getenv("ES_SSL_SKIP_VERIFY", "true")
 
-        if not all([self.es_host, self.es_user, self.es_pass]):
-            raise ValueError("Missing required Elasticsearch env vars (ES_HOST2, ES_USERNAME2, ES_PASSWORD2)")
+        if not self.es_url:
+            raise ValueError("Missing Elasticsearch URL. Set ES_URL or ES_HOST2/ES_HOST.")
+        if not self.es_api_key and not (self.es_user and self.es_pass):
+            raise ValueError(
+                "Missing Elasticsearch credentials. Set ES_API_KEY or ES_USERNAME2/ES_PASSWORD2 (or ES_USERNAME/ES_PASSWORD)."
+            )
 
-        # Find elasticsearch-mcp-server directory automatically
-        current_dir = Path(__file__).resolve().parent  # src/soc_agents
+        # Production-safe default: use local image tag prepared during deploy.
+        self.elastic_mcp_image = os.getenv("ELASTIC_MCP_DOCKER_IMAGE", "ai-soc-elastic-mcp:0.4.6")
+        self.enforce_local_image = self._as_bool(
+            os.getenv("ELASTIC_MCP_ENFORCE_LOCAL_IMAGE", "true"), default=True
+        )
 
-        mcp_server_dir = self._find_mcp_server_dir(current_dir)
-        logger.info(f"Using MCP server directory: {mcp_server_dir}")
+        if shutil.which("docker") is None:
+            raise RuntimeError("Docker is required for official Elastic MCP server but `docker` was not found.")
 
-        python_executable = sys.executable
+        if self.enforce_local_image and not self._docker_image_exists(self.elastic_mcp_image):
+            raise RuntimeError(
+                f"Docker image `{self.elastic_mcp_image}` not found locally.\n"
+                "For production/offline runtime, preload image once using:\n"
+                "  bash scripts/setup_elastic_mcp_image.sh\n"
+                "or set ELASTIC_MCP_DOCKER_IMAGE to an existing local image tag."
+            )
+
+        mcp_env = {
+            "ES_URL": self.es_url,
+            "ES_SSL_SKIP_VERIFY": self.es_ssl_skip_verify,
+        }
+        if self.es_api_key:
+            mcp_env["ES_API_KEY"] = self.es_api_key
+        else:
+            mcp_env["ES_USERNAME"] = self.es_user or ""
+            mcp_env["ES_PASSWORD"] = self.es_pass or ""
 
         connection = {
             "transport": "stdio",
-            "command": python_executable,
+            "command": "docker",
             "args": [
-                "-m",
-                "uv",
                 "run",
-                "--directory", str(mcp_server_dir),
-                "src/server.py",
-                "elasticsearch-mcp-server",
+                "-i",
+                "--rm",
+                "-e",
+                "ES_URL",
+                "-e",
+                "ES_SSL_SKIP_VERIFY",
+                "-e",
+                "ES_API_KEY",
+                "-e",
+                "ES_USERNAME",
+                "-e",
+                "ES_PASSWORD",
+                self.elastic_mcp_image,
+                "stdio",
             ],
-            "env": {
-                "ELASTICSEARCH_HOSTS": self.es_host,
-                "ELASTICSEARCH_USERNAME": self.es_user,
-                "ELASTICSEARCH_PASSWORD": self.es_pass,
-                "VERIFY_CERTS": "false",
-            },
+            "env": mcp_env,
         }
 
         self.client = MultiServerMCPClient({"elasticsearch": connection})
-        logger.info("SearchAgent initialized with MCP client (stdio transport via uv run)")
+        logger.info(
+            "SearchAgent initialized with official Elastic MCP (docker stdio). image=%s",
+            self.elastic_mcp_image,
+        )
 
-    def _find_mcp_server_dir(self, start_dir: Path) -> Path:
-        """
-        Automatically locate the elasticsearch-mcp-server directory by walking upwards.
-        Returns the resolved path when found.
-        Raises FileNotFoundError if not found.
-        """
-        current = start_dir
-        max_levels = 8
+    @staticmethod
+    def _as_bool(raw: str | None, default: bool = False) -> bool:
+        if raw is None:
+            return default
+        normalized = str(raw).strip().lower()
+        if normalized in {"1", "true", "yes", "y", "on"}:
+            return True
+        if normalized in {"0", "false", "no", "n", "off"}:
+            return False
+        return default
 
-        for _ in range(max_levels):
-            candidates = [
-                current / "src" / "vendor" / "elasticsearch-mcp-server",
-                current / "vendor" / "elasticsearch-mcp-server",
-                current.parent / "src" / "vendor" / "elasticsearch-mcp-server",
-            ]
+    @staticmethod
+    def _docker_image_exists(image: str) -> bool:
+        result = subprocess.run(
+            ["docker", "image", "inspect", image],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        return result.returncode == 0
 
-            for candidate in candidates:
-                server_py = candidate / "src" / "server.py"
-                if candidate.is_dir() and server_py.is_file():
-                    return candidate.resolve()
+    @staticmethod
+    def _parse_possible_json(payload: Any) -> Any:
+        if not isinstance(payload, str):
+            return payload
 
-            current = current.parent
-            if current == current.parent:
+        candidate: Any = payload.strip()
+        if not candidate:
+            return payload
+
+        for _ in range(3):
+            if not isinstance(candidate, str):
                 break
+            try:
+                parsed = json.loads(candidate)
+            except json.JSONDecodeError:
+                break
+            if parsed == candidate:
+                break
+            candidate = parsed
 
-        # Fallback
-        fallback = Path(
-            "/home/mahdi/Desktop/projects/AI-Cybersecurity/AI_Agent/AI_SOC_Agent/src/vendor/elasticsearch-mcp-server"
-        )
-        if fallback.is_dir() and (fallback / "src" / "server.py").is_file():
-            logger.warning("Using fallback hardcoded path for MCP server")
-            return fallback.resolve()
+        if not isinstance(candidate, str):
+            return candidate
 
-        raise FileNotFoundError(
-            "Could not find elasticsearch-mcp-server directory.\n"
-            "Expected structure: .../src/vendor/elasticsearch-mcp-server/src/server.py"
+        try:
+            return ast.literal_eval(candidate)
+        except (ValueError, SyntaxError):
+            return candidate
+
+    def _normalize_mcp_result(self, result: Any) -> Any:
+        parsed = self._parse_possible_json(result)
+
+        if isinstance(parsed, list):
+            normalized_blocks: List[Any] = []
+            for item in parsed:
+                if isinstance(item, dict) and "text" in item:
+                    block = dict(item)
+                    block["text"] = self._parse_possible_json(block.get("text"))
+                    normalized_blocks.append(block)
+                else:
+                    normalized_blocks.append(self._parse_possible_json(item))
+            return normalized_blocks
+
+        if isinstance(parsed, dict) and "text" in parsed:
+            normalized = dict(parsed)
+            normalized["text"] = self._parse_possible_json(normalized.get("text"))
+            return normalized
+
+        return parsed
+
+    @staticmethod
+    def _normalize_index(index_value: Any) -> str:
+        if isinstance(index_value, (list, tuple, set)):
+            parts = [str(part).strip() for part in index_value if str(part).strip()]
+            return ",".join(parts) if parts else "*"
+        index_text = str(index_value).strip() if index_value is not None else ""
+        if "," in index_text:
+            parts = [part.strip() for part in index_text.split(",") if part.strip()]
+            return ",".join(parts) if parts else "*"
+        return index_text or "*"
+
+    @staticmethod
+    def _extract_requested_fields(instruction: str) -> List[str]:
+        fields: List[str] = []
+        pattern = re.compile(
+            r"(?:return|required output fields?)\s*:\s*([^\n]+)",
+            flags=re.IGNORECASE,
         )
+        for match in pattern.finditer(instruction):
+            raw_fields = match.group(1)
+            for part in raw_fields.split(","):
+                field = part.strip().strip(".")
+                if not field:
+                    continue
+                if re.fullmatch(r"[a-zA-Z0-9_.@-]+", field):
+                    fields.append(field)
+
+        deduped: List[str] = []
+        for field in fields:
+            if field not in deduped:
+                deduped.append(field)
+        return deduped[:50]
+
+    def _normalize_tool_args(self, tool_args: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Convert model-produced args into official Elastic MCP search schema:
+        search(index, query_body, fields?)
+        """
+        if not isinstance(tool_args, dict):
+            return {
+                "index": "*",
+                "query_body": {"query": {"match_all": {}}, "size": 100},
+            }
+
+        index = self._normalize_index(tool_args.get("index"))
+
+        raw_query_body = tool_args.get("query_body")
+        if isinstance(raw_query_body, dict):
+            query_body = dict(raw_query_body)
+        elif isinstance(tool_args.get("body"), dict):
+            query_body = dict(tool_args["body"])
+        else:
+            query_body = {}
+
+        flattened_body_keys = {
+            "query",
+            "aggs",
+            "aggregations",
+            "size",
+            "from",
+            "sort",
+            "_source",
+            "runtime_mappings",
+            "track_total_hits",
+            "highlight",
+            "search_after",
+            "timeout",
+        }
+        for key in flattened_body_keys:
+            if key in tool_args and key not in query_body:
+                query_body[key] = tool_args[key]
+
+        if "query" not in query_body:
+            if isinstance(tool_args.get("bool"), dict):
+                query_body["query"] = {"bool": tool_args["bool"]}
+            elif isinstance(tool_args.get("term"), dict):
+                query_body["query"] = {"term": tool_args["term"]}
+            elif isinstance(tool_args.get("match"), dict):
+                query_body["query"] = {"match": tool_args["match"]}
+            elif isinstance(tool_args.get("range"), dict):
+                query_body["query"] = {"range": tool_args["range"]}
+
+        if "query" not in query_body:
+            query_body["query"] = {"match_all": {}}
+        if "size" not in query_body:
+            query_body["size"] = 100
+
+        fields = tool_args.get("fields")
+        if fields is None and isinstance(tool_args.get("_source"), list):
+            fields = tool_args.get("_source")
+        if fields is None and isinstance(query_body.get("_source"), list):
+            fields = query_body.get("_source")
+
+        normalized_args: Dict[str, Any] = {
+            "index": index,
+            "query_body": query_body,
+        }
+
+        if isinstance(fields, list):
+            normalized_fields = [
+                str(field).strip() for field in fields if str(field).strip()
+            ]
+            if normalized_fields:
+                normalized_args["fields"] = normalized_fields
+
+        return normalized_args
+
+    @staticmethod
+    def _extract_index_from_instruction(instruction: str) -> str:
+        for raw_line in instruction.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            lowered = line.lower()
+            if lowered.startswith("1. index:") or lowered.startswith("index:"):
+                candidate = line.split(":", 1)[1].strip()
+                if candidate:
+                    return candidate
+        return "*"
+
+    @staticmethod
+    def _extract_time_gte(instruction: str) -> str:
+        lowered = instruction.lower()
+        match = re.search(
+            r"last\s+(\d+)\s*(minute|minutes|min|hour|hours|day|days|week|weeks)",
+            lowered,
+        )
+        if not match:
+            return "now-24h"
+
+        value = int(match.group(1))
+        unit = match.group(2)
+        suffix_map = {
+            "minute": "m",
+            "minutes": "m",
+            "min": "m",
+            "hour": "h",
+            "hours": "h",
+            "day": "d",
+            "days": "d",
+            "week": "w",
+            "weeks": "w",
+        }
+        return f"now-{value}{suffix_map[unit]}"
+
+    @staticmethod
+    def _build_exact_filter(field: str, value: str) -> Dict[str, Any]:
+        field = field.strip()
+        value = value.strip()
+        if not field or not value:
+            return {}
+
+        exact_fields = (".keyword", ".ip", ".id", "@timestamp")
+        if field.endswith(exact_fields):
+            return {"term": {field: value}}
+        return {
+            "bool": {
+                "should": [
+                    {"term": {field: value}},
+                    {"term": {f"{field}.keyword": value}},
+                ],
+                "minimum_should_match": 1,
+            }
+        }
+
+    def _build_fallback_tool_args(self, instruction: str) -> Dict[str, Any]:
+        index = self._extract_index_from_instruction(instruction)
+        gte = self._extract_time_gte(instruction)
+
+        instruction_without_excluding = re.sub(
+            r"excluding\s+[a-zA-Z0-9_.@-]+\s*=\s*['\"][^'\"]+['\"]",
+            "",
+            instruction,
+            flags=re.IGNORECASE,
+        )
+
+        include_matches = re.findall(
+            r"([a-zA-Z0-9_.@-]+)\s*=\s*['\"]([^'\"]+)['\"]",
+            instruction_without_excluding,
+        )
+        exclude_matches = re.findall(
+            r"excluding\s+([a-zA-Z0-9_.@-]+)\s*=\s*['\"]([^'\"]+)['\"]",
+            instruction,
+            flags=re.IGNORECASE,
+        )
+
+        filters: List[Dict[str, Any]] = []
+        must_not: List[Dict[str, Any]] = []
+
+        for field, value in include_matches:
+            clause = self._build_exact_filter(field, value)
+            if clause:
+                filters.append(clause)
+
+        for field, value in exclude_matches:
+            clause = self._build_exact_filter(field, value)
+            if clause:
+                must_not.append(clause)
+
+        bool_query: Dict[str, Any] = {
+            "must": [{"range": {"@timestamp": {"gte": gte, "lte": "now"}}}],
+        }
+        if filters:
+            bool_query["filter"] = filters
+        if must_not:
+            bool_query["must_not"] = must_not
+
+        query_body = {
+            "query": {"bool": bool_query},
+            "size": 100,
+            "sort": [{"@timestamp": {"order": "desc"}}],
+            "track_total_hits": True,
+        }
+
+        args: Dict[str, Any] = {
+            "index": index,
+            "query_body": query_body,
+        }
+
+        fields = self._extract_requested_fields(instruction)
+        if fields:
+            args["fields"] = fields
+
+        return args
+
+    def _extract_result_stats(self, data: Any) -> tuple[int, List[Dict[str, Any]], Dict[str, Any]]:
+        total_hits = 0
+        inferred_total: int | None = None
+        events: List[Dict[str, Any]] = []
+        aggregations: Dict[str, Any] = {}
+
+        def parse_es_dict(value: Dict[str, Any]) -> None:
+            nonlocal total_hits, events, aggregations
+            hits = value.get("hits", {})
+            if isinstance(hits, dict):
+                hits_total = hits.get("total", 0)
+                if isinstance(hits_total, dict):
+                    total_hits += int(hits_total.get("value", 0) or 0)
+                elif isinstance(hits_total, int):
+                    total_hits += hits_total
+
+                for hit in hits.get("hits", []):
+                    if isinstance(hit, dict):
+                        source = hit.get("_source")
+                        if isinstance(source, dict):
+                            events.append(source)
+
+            aggs = value.get("aggregations", {})
+            if isinstance(aggs, dict) and aggs:
+                aggregations.update(aggs)
+
+        if isinstance(data, dict):
+            parse_es_dict(data)
+        elif isinstance(data, list):
+            for block in data:
+                if isinstance(block, dict) and "text" in block:
+                    payload = block.get("text")
+                else:
+                    payload = block
+
+                parsed = self._parse_possible_json(payload)
+
+                if isinstance(parsed, str):
+                    match = re.search(r"Total results:\s*([0-9]+)", parsed)
+                    if match:
+                        inferred_total = int(match.group(1))
+                    continue
+
+                if isinstance(parsed, list):
+                    if parsed and all(isinstance(item, dict) for item in parsed):
+                        events.extend(parsed)
+                    continue
+
+                if isinstance(parsed, dict):
+                    parse_es_dict(parsed)
+
+        if total_hits == 0 and inferred_total is not None:
+            total_hits = inferred_total
+        if total_hits == 0 and events:
+            total_hits = len(events)
+
+        return total_hits, events, aggregations
 
     async def _execute_single_query(
-        self, 
-        search_tool: Any, 
-        tool_args: Dict[str, Any]
+        self,
+        search_tool: Any,
+        tool_args: Dict[str, Any],
+        callbacks: Optional[Any] = None,
     ) -> Dict[str, Any]:
-        """
-        Execute a single Elasticsearch query via MCP tool.
-        
-        Returns:
-            Dict with 'success', 'data', and optional 'error' keys
-        """
+        normalized_tool_args = self._normalize_tool_args(tool_args)
+        invoke_config = {"callbacks": callbacks} if callbacks is not None else None
         try:
-            result = await search_tool.ainvoke(tool_args)
-            
-            # Try to parse result as JSON if it's a string
-            if isinstance(result, str):
-                try:
-                    result = json.loads(result)
-                except json.JSONDecodeError:
-                    pass
-            
+            if invoke_config:
+                result = await search_tool.ainvoke(normalized_tool_args, config=invoke_config)
+            else:
+                result = await search_tool.ainvoke(normalized_tool_args)
+            normalized_result = self._normalize_mcp_result(result)
+
+            if isinstance(normalized_result, dict) and normalized_result.get("error"):
+                return {
+                    "success": False,
+                    "error": str(normalized_result.get("error")),
+                    "index": normalized_tool_args.get("index", "unknown"),
+                    "query": normalized_tool_args.get("query_body", {}),
+                }
+
             return {
                 "success": True,
-                "data": result,
-                "index": tool_args.get("index", "unknown"),
-                "query": tool_args.get("body", {})
+                "data": normalized_result,
+                "index": normalized_tool_args.get("index", "unknown"),
+                "query": normalized_tool_args.get("query_body", {}),
             }
-            
         except Exception as e:
             logger.error(f"Query execution failed: {e}")
             return {
                 "success": False,
                 "error": str(e),
-                "index": tool_args.get("index", "unknown"),
-                "query": tool_args.get("body", {})
+                "index": normalized_tool_args.get("index", "unknown"),
+                "query": normalized_tool_args.get("query_body", {}),
             }
 
-    async def _execute_search_async(self, instruction: str) -> Dict[str, Any]:
-        """
-        Execute search instruction using ReAct pattern.
-        Supports multi-query execution for complex instructions.
-        
-        Returns:
-            Structured dict with status, results, summary, errors
-        """
+    async def _execute_search_async(
+        self,
+        instruction: str,
+        callbacks: Optional[Any] = None,
+    ) -> Dict[str, Any]:
         try:
+            invoke_config = {"callbacks": callbacks} if callbacks is not None else None
             tools = await self.client.get_tools()
-            search_tool = next((t for t in tools if t.name == "search_documents"), None)
+            search_tool = next((tool for tool in tools if tool.name == "search"), None)
 
             if not search_tool:
                 return {
                     "status": "error",
                     "queries_executed": 0,
                     "results": {},
-                    "summary": "search_documents tool not available",
-                    "errors": ["MCP tool 'search_documents' not found"]
+                    "summary": "search tool not available",
+                    "errors": ["MCP tool 'search' not found"],
                 }
 
-            logger.info("Tools loaded. Processing search instruction...")
-
-            # Bind tools to LLM
             llm_with_tools = self.llm.bind_tools([search_tool])
-            
-            # Initialize conversation
             messages = [
                 SystemMessage(content=self.system_prompt),
-                HumanMessage(content=f"Search Instruction:\n{instruction}")
+                HumanMessage(content=f"Search Instruction:\n{instruction}"),
             ]
 
-            # ReAct loop - support multiple query iterations
             query_results = []
             iteration = 0
-            max_iterations = self.max_queries_per_instruction
-            
-            while iteration < max_iterations:
+
+            while iteration < self.max_queries_per_instruction:
                 iteration += 1
-                logger.info(f"ReAct iteration {iteration}/{max_iterations}")
-                
-                # Get LLM response
-                response = await llm_with_tools.ainvoke(messages)
-                
-                # Check if LLM wants to use tool
+                logger.info("ReAct iteration %s/%s", iteration, self.max_queries_per_instruction)
+                if invoke_config:
+                    response = await llm_with_tools.ainvoke(messages, config=invoke_config)
+                else:
+                    response = await llm_with_tools.ainvoke(messages)
+
                 if not response.tool_calls:
-                    # No more tool calls - LLM is done
-                    logger.info("LLM completed search (no more tool calls)")
-                    
-                    # Extract final answer from response
-                    final_summary = response.content or "Search completed"
-                    
-                    # Build final output
+                    if not query_results:
+                        logger.warning("LLM returned no tool calls; executing fallback query from instruction")
+                        fallback_args = self._build_fallback_tool_args(instruction)
+                        fallback_result = await self._execute_single_query(
+                            search_tool,
+                            fallback_args,
+                            callbacks=callbacks,
+                        )
+                        query_results.append(fallback_result)
+
+                        if fallback_result.get("success"):
+                            return self._build_final_output(
+                                query_results=query_results,
+                                final_summary="LLM returned no tool calls; executed fallback query built from instruction.",
+                            )
+
                     return self._build_final_output(
                         query_results=query_results,
-                        final_summary=final_summary,
-                        instruction=instruction
+                        final_summary=str(response.content or "Search completed"),
                     )
-                
-                # Execute all tool calls in this iteration
+
+                messages.append(response)
+
                 for tool_call in response.tool_calls:
-                    logger.info(f"Executing tool call: {tool_call['name']}")
-                    
-                    tool_args = tool_call["args"]
-                    
-                    # Execute query
-                    query_result = await self._execute_single_query(search_tool, tool_args)
-                    query_results.append(query_result)
-                    
-                    # Add tool result to conversation
-                    tool_message = ToolMessage(
-                        content=json.dumps(query_result, indent=2),
-                        tool_call_id=tool_call["id"]
+                    tool_args = tool_call.get("args", {})
+                    query_result = await self._execute_single_query(
+                        search_tool,
+                        tool_args,
+                        callbacks=callbacks,
                     )
-                    messages.append(AIMessage(content="", tool_calls=[tool_call]))
+                    query_results.append(query_result)
+
+                    tool_message = ToolMessage(
+                        content=json.dumps(query_result, ensure_ascii=False, indent=2),
+                        tool_call_id=tool_call["id"],
+                    )
                     messages.append(tool_message)
-                
-                # Check if we should continue
-                if iteration >= max_iterations:
-                    logger.warning(f"Reached max iterations ({max_iterations})")
-                    break
-            
-            # If we exit loop without final response, build output from what we have
+
             return self._build_final_output(
                 query_results=query_results,
                 final_summary="Search completed (max iterations reached)",
-                instruction=instruction
             )
 
         except Exception as e:
@@ -267,123 +591,77 @@ class SearchAgent:
                 "queries_executed": 0,
                 "results": {},
                 "summary": f"Search failed: {str(e)}",
-                "errors": [str(e)]
+                "errors": [str(e)],
             }
 
-    def _build_final_output(
-        self,
-        query_results: List[Dict[str, Any]],
-        final_summary: str,
-        instruction: str
-    ) -> Dict[str, Any]:
-        """
-        Build structured output from query results.
-        
-        Returns:
-            {
-                "status": "success" | "partial_success" | "error",
-                "queries_executed": int,
-                "results": {
-                    "total_hits": int,
-                    "events": [...],
-                    "aggregations": {...}
-                },
-                "summary": str,
-                "errors": [...]
-            }
-        """
+    def _build_final_output(self, query_results: List[Dict[str, Any]], final_summary: str) -> Dict[str, Any]:
         if not query_results:
             return {
                 "status": "error",
                 "queries_executed": 0,
                 "results": {},
                 "summary": "No queries were executed",
-                "errors": ["No query results available"]
+                "errors": ["No query results available"],
             }
-        
-        # Count successes and failures
-        successful_queries = [r for r in query_results if r.get("success")]
-        failed_queries = [r for r in query_results if not r.get("success")]
-        
-        # Determine status
+
+        successful_queries = [result for result in query_results if result.get("success")]
+        failed_queries = [result for result in query_results if not result.get("success")]
+
         if not successful_queries:
             status = "error"
         elif failed_queries:
             status = "partial_success"
         else:
             status = "success"
-        
-        # Aggregate results
-        all_events = []
-        all_aggregations = {}
+
+        all_events: List[Dict[str, Any]] = []
+        all_aggregations: Dict[str, Any] = {}
         total_hits = 0
-        
+
         for query_result in successful_queries:
-            data = query_result.get("data", {})
-            
-            # Handle different response formats
-            if isinstance(data, dict):
-                # Extract hits
-                hits = data.get("hits", {})
-                if isinstance(hits, dict):
-                    total_hits += hits.get("total", {}).get("value", 0)
-                    
-                    for hit in hits.get("hits", []):
-                        source = hit.get("_source", {})
-                        all_events.append(source)
-                
-                # Extract aggregations
-                aggs = data.get("aggregations", {})
-                if aggs:
-                    all_aggregations.update(aggs)
-        
-        # Build final output
+            data = query_result.get("data")
+            query_hits, query_events, query_aggs = self._extract_result_stats(data)
+            total_hits += query_hits
+            all_events.extend(query_events)
+            all_aggregations.update(query_aggs)
+
         output = {
             "status": status,
             "queries_executed": len(query_results),
             "results": {
                 "total_hits": total_hits,
-                "events": all_events[:100],  # limit to first 100 events
-                "aggregations": all_aggregations
+                "events": all_events[:100],
+                "aggregations": all_aggregations,
             },
             "summary": final_summary,
-            "errors": [r.get("error") for r in failed_queries]
+            "errors": [result.get("error") for result in failed_queries if result.get("error")],
         }
-        
-        logger.info(f"Search completed: {status}, {len(query_results)} queries, {total_hits} hits")
-        
+
+        logger.info("Search completed: %s, %s queries, %s hits", status, len(query_results), total_hits)
         return output
 
-    def search(self, instruction: str) -> Dict[str, Any]:
-        """
-        Main entry point for search operations.
-        
-        Args:
-            instruction: Natural language search instruction from RoutingAgent
-            
-        Returns:
-            Dict containing elasticsearch_context with structured results
-        """
+    def search(
+        self,
+        instruction: str,
+        callbacks: Optional[Any] = None,
+    ) -> Dict[str, Any]:
         if not instruction or not instruction.strip():
             return {
-                "elasticsearch_context": json.dumps({
-                    "status": "error",
-                    "queries_executed": 0,
-                    "results": {},
-                    "summary": "No valid instruction provided",
-                    "errors": ["Empty instruction"]
-                }, indent=2)
+                "elasticsearch_context": json.dumps(
+                    {
+                        "status": "error",
+                        "queries_executed": 0,
+                        "results": {},
+                        "summary": "No valid instruction provided",
+                        "errors": ["Empty instruction"],
+                    },
+                    indent=2,
+                )
             }
 
         try:
-            # Execute async search
-            result = asyncio.run(self._execute_search_async(instruction))
-            
-            # Convert to JSON string for downstream agents
-            return {
-                "elasticsearch_context": json.dumps(result, indent=2)
-            }
-            
+            result = asyncio.run(self._execute_search_async(instruction, callbacks=callbacks))
+            return {"elasticsearch_context": json.dumps(result, indent=2, ensure_ascii=False)}
         except Exception as e:
             logger.error(f"SearchAgent error: {e}", exc_info=True)
             error_output = {
@@ -391,33 +669,27 @@ class SearchAgent:
                 "queries_executed": 0,
                 "results": {},
                 "summary": f"Search failed: {str(e)}",
-                "errors": [str(e)]
+                "errors": [str(e)],
             }
-            return {
-                "elasticsearch_context": json.dumps(error_output, indent=2)
-            }
+            return {"elasticsearch_context": json.dumps(error_output, indent=2, ensure_ascii=False)}
 
 
-# Example usage for testing
 if __name__ == "__main__":
     logging.basicConfig(
         level=logging.INFO,
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     )
-    
+
     agent = SearchAgent()
-    
-    # Test instruction
     test_instruction = """
-    1. Index: winlogbeat-*
-    2. Time: last 30 minutes
+    1. Index: logs-linux*
+    2. Time: last 1 hour
     3. Logic:
-        Find all failed login attempts where user.name = 'admin'
-        Return: user.name, source.ip, event.outcome, @timestamp
+       Find latest logs for user 'mahdi'
+       Return: @timestamp, user.name, host.name, event.action, event.outcome, message
     """
-    
     result = agent.search(test_instruction)
-    print("\n" + "="*80)
+    print("\n" + "=" * 80)
     print("SEARCH RESULT:")
-    print("="*80)
+    print("=" * 80)
     print(result["elasticsearch_context"])

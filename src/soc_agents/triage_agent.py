@@ -254,12 +254,20 @@ Alert to analyze:
 
 Return JSON only."""
 
-    def triage(self, alert_json: str) -> Triage_Structure:
+    def triage(
+        self,
+        alert_json: str,
+        callbacks: Optional[Any] = None,
+    ) -> Triage_Structure:
         """Analyze alert and decide if Elasticsearch query is needed."""
         normalized_alert = self._normalize_alert_input(alert_json)
         full_prompt = self._build_prompt(normalized_alert)
+        invoke_config = {"callbacks": callbacks} if callbacks is not None else None
 
-        response = self.llm.invoke(full_prompt)
+        if invoke_config:
+            response = self.llm.invoke(full_prompt, config=invoke_config)
+        else:
+            response = self.llm.invoke(full_prompt)
         response_text = self._response_to_text(response)
 
         try:
@@ -272,7 +280,10 @@ Return JSON only."""
                 "Return ONLY this JSON object shape with exactly these keys:\n"
                 '{"needs_query": true|false, "reasoning": "...", "alert_type": "authentication|network|process|malware|file|api|other", "query_instruction": "..." or null}'
             )
-            retry_response = self.llm.invoke(repair_prompt)
+            if invoke_config:
+                retry_response = self.llm.invoke(repair_prompt, config=invoke_config)
+            else:
+                retry_response = self.llm.invoke(repair_prompt)
             retry_text = self._response_to_text(retry_response)
 
             try:

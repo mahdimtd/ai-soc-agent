@@ -4,7 +4,7 @@ import os
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_ollama import ChatOllama
 from dotenv import load_dotenv, find_dotenv
-from typing import Optional, Generator
+from typing import Any, Generator, Optional
 from src.utils.prompt_loader import load_prompt
 
 load_dotenv(find_dotenv())
@@ -24,7 +24,12 @@ class ReportAgent:
         except Exception as e:
             raise RuntimeError(f"Failed to load report prompt: {str(e)}")
 
-    def report_stream(self, alert_json: str, elasticsearch_context: Optional[str] = None) -> Generator[str, None, None]:
+    def report_stream(
+        self,
+        alert_json: str,
+        elasticsearch_context: Optional[str] = None,
+        callbacks: Optional[Any] = None,
+    ) -> Generator[str, None, None]:
         """
         Stream report generation token by token.
         
@@ -48,10 +53,16 @@ class ReportAgent:
             SystemMessage(content=self.system_prompt),
             HumanMessage(content=input_content)
         ]
+        invoke_config = {"callbacks": callbacks} if callbacks is not None else None
 
         try:
             has_content = False
-            for chunk in self.llm.stream(messages):
+            if invoke_config:
+                chunks = self.llm.stream(messages, config=invoke_config)
+            else:
+                chunks = self.llm.stream(messages)
+
+            for chunk in chunks:
                 if chunk.content:
                     has_content = True
                     yield chunk.content
@@ -62,7 +73,12 @@ class ReportAgent:
         except Exception as e:
             yield f"\n[Report generation failed: {str(e)}]"
 
-    def report(self, alert_json: str, elasticsearch_context: Optional[str] = None) -> str:
+    def report(
+        self,
+        alert_json: str,
+        elasticsearch_context: Optional[str] = None,
+        callbacks: Optional[Any] = None,
+    ) -> str:
         """
         Generate a complete report (non-streaming version).
         
@@ -85,9 +101,13 @@ class ReportAgent:
             SystemMessage(content=self.system_prompt),
             HumanMessage(content=input_content)
         ]
+        invoke_config = {"callbacks": callbacks} if callbacks is not None else None
 
         try:
-            response = self.llm.invoke(messages)
+            if invoke_config:
+                response = self.llm.invoke(messages, config=invoke_config)
+            else:
+                response = self.llm.invoke(messages)
             full_response = response.content if hasattr(response, 'content') else str(response)
             
             return full_response if full_response else "No report generated."
