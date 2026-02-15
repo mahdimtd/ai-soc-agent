@@ -31,7 +31,20 @@ def _get_langfuse_timeout_seconds(default: int = 15) -> int:
         return default
 
 
-langfuse = Langfuse(timeout=_get_langfuse_timeout_seconds())
+def _get_langfuse_base_url() -> str | None:
+    raw_base_url = os.getenv("LANGFUSE_BASE_URL") or os.getenv("LANGFUSE_HOST")
+    if not raw_base_url:
+        return None
+    base_url = raw_base_url.strip()
+    return base_url or None
+
+
+_langfuse_kwargs = {"timeout": _get_langfuse_timeout_seconds()}
+_langfuse_base_url = _get_langfuse_base_url()
+if _langfuse_base_url:
+    _langfuse_kwargs["base_url"] = _langfuse_base_url
+
+langfuse = Langfuse(**_langfuse_kwargs)
 langfuse_handler = CallbackHandler()
 
 #Args need change! 

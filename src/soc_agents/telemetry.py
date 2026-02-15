@@ -22,6 +22,14 @@ def _get_langfuse_timeout_seconds(default: int = 15) -> int:
         return default
 
 
+def _get_langfuse_base_url() -> Optional[str]:
+    raw_base_url = os.getenv("LANGFUSE_BASE_URL") or os.getenv("LANGFUSE_HOST")
+    if not raw_base_url:
+        return None
+    base_url = raw_base_url.strip()
+    return base_url or None
+
+
 def is_langfuse_configured() -> bool:
     return bool(os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY"))
 
@@ -31,7 +39,11 @@ def get_langfuse_client() -> Optional[Langfuse]:
     if not is_langfuse_configured():
         return None
     try:
-        return Langfuse(timeout=_get_langfuse_timeout_seconds())
+        base_url = _get_langfuse_base_url()
+        kwargs = {"timeout": _get_langfuse_timeout_seconds()}
+        if base_url:
+            kwargs["base_url"] = base_url
+        return Langfuse(**kwargs)
     except Exception:
         return None
 
