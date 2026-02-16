@@ -20,13 +20,6 @@ load_dotenv(find_dotenv(), override=False)
 
 logger = logging.getLogger(__name__)
 
-llm = ChatOllama(
-    model="qwen2.5:32b-instruct",
-    temperature=0.0,
-    base_url=os.getenv("Amin_RAAY_API_BASE"),
-    keep_alive="1h",
-)
-
 
 class SearchAgent:
     """
@@ -34,7 +27,13 @@ class SearchAgent:
     """
 
     def __init__(self):
-        self.llm = llm
+        # FIXED: Create fresh LLM instance per agent (fixes connection pool issue)
+        self.llm = ChatOllama(
+            model="qwen2.5:32b-instruct",
+            temperature=0.0,
+            base_url=os.getenv("Amin_RAAY_API_BASE"),
+            keep_alive="1h",
+        )
         self.max_queries_per_instruction = 5
 
         try:
@@ -509,90 +508,126 @@ class SearchAgent:
         instruction: str,
         callbacks: Optional[Any] = None,
     ) -> Dict[str, Any]:
-        try:
-            invoke_config = {"callbacks": callbacks} if callbacks is not None else None
-            tools = await self.client.get_tools()
-            search_tool = next((tool for tool in tools if tool.name == "search"), None)
+        # FIXED: Add retry logic for connection pool issues
+        max_retries = 2
+        last_error = None
+        
+        for attempt in range(max_retries):
+            try:
+                invoke_config = {"callbacks": callbacks} if callbacks is not None else None
+                tools = await self.client.get_tools()
+                search_tool = next((tool for tool in tools if tool.name == "search"), None)
 
-            if not search_tool:
+                if not search_tool:
+                    return {
+                        "status": "error",
+                        "queries_executed": 0,
+                        "results": {},
+                        "summary": "search tool not available",
+                        "errors": ["MCP tool 'search' not found"],
+                    }
+
+                llm_with_tools = self.llm.bind_tools([search_tool])
+                messages = [
+                    SystemMessage(content=self.system_prompt),
+                    HumanMessage(content=f"Search Instruction:\n{instruction}"),
+                ]
+
+                query_results = []
+                iteration = 0
+
+                while iteration < self.max_queries_per_instruction:
+                    iteration += 1
+                    logger.info("ReAct iteration %s/%s", iteration, self.max_queries_per_instruction)
+                    if invoke_config:
+                        response = await llm_with_tools.ainvoke(messages, config=invoke_config)
+                    else:
+                        response = await llm_with_tools.ainvoke(messages)
+
+                    if not response.tool_calls:
+                        if not query_results:
+                            logger.warning("LLM returned no tool calls; executing fallback query from instruction")
+                            fallback_args = self._build_fallback_tool_args(instruction)
+                            fallback_result = await self._execute_single_query(
+                                search_tool,
+                                fallback_args,
+                                callbacks=callbacks,
+                            )
+                            query_results.append(fallback_result)
+
+                            if fallback_result.get("success"):
+                                return self._build_final_output(
+                                    query_results=query_results,
+                                    final_summary="LLM returned no tool calls; executed fallback query built from instruction.",
+                                )
+
+                        return self._build_final_output(
+                            query_results=query_results,
+                            final_summary=str(response.content or "Search completed"),
+                        )
+
+                    messages.append(response)
+
+                    for tool_call in response.tool_calls:
+                        tool_args = tool_call.get("args", {})
+                        query_result = await self._execute_single_query(
+                            search_tool,
+                            tool_args,
+                            callbacks=callbacks,
+                        )
+                        query_results.append(query_result)
+
+                        tool_message = ToolMessage(
+                            content=json.dumps(query_result, ensure_ascii=False, indent=2),
+                            tool_call_id=tool_call["id"],
+                        )
+                        messages.append(tool_message)
+
+                return self._build_final_output(
+                    query_results=query_results,
+                    final_summary="Search completed (max iterations reached)",
+                )
+                
+            except RuntimeError as e:
+                error_str = str(e)
+                if "TCPTransport closed" in error_str or "handler is closed" in error_str:
+                    last_error = e
+                    logger.warning(f"Connection pool error on attempt {attempt + 1}/{max_retries}: {e}")
+                    
+                    if attempt < max_retries - 1:
+                        # Recreate LLM client for next attempt
+                        logger.info("Recreating LLM client...")
+                        self.llm = ChatOllama(
+                            model="qwen2.5:32b-instruct",
+                            temperature=0.0,
+                            base_url=os.getenv("Amin_RAAY_API_BASE"),
+                            keep_alive="1h",
+                        )
+                        await asyncio.sleep(0.5)  # Brief pause before retry
+                        continue
+                    else:
+                        # Last attempt failed
+                        logger.error(f"Search execution failed after {max_retries} attempts: {e}", exc_info=True)
+                        return {
+                            "status": "error",
+                            "queries_executed": 0,
+                            "results": {},
+                            "summary": f"Search failed after retries: {str(e)}",
+                            "errors": [str(e)],
+                        }
+                else:
+                    # Different RuntimeError, don't retry
+                    raise
+                    
+            except Exception as e:
+                logger.error(f"Search execution failed: {e}", exc_info=True)
                 return {
                     "status": "error",
                     "queries_executed": 0,
                     "results": {},
-                    "summary": "search tool not available",
-                    "errors": ["MCP tool 'search' not found"],
+                    "summary": f"Search failed: {str(e)}",
+                    "errors": [str(e)],
                 }
-
-            llm_with_tools = self.llm.bind_tools([search_tool])
-            messages = [
-                SystemMessage(content=self.system_prompt),
-                HumanMessage(content=f"Search Instruction:\n{instruction}"),
-            ]
-
-            query_results = []
-            iteration = 0
-
-            while iteration < self.max_queries_per_instruction:
-                iteration += 1
-                logger.info("ReAct iteration %s/%s", iteration, self.max_queries_per_instruction)
-                if invoke_config:
-                    response = await llm_with_tools.ainvoke(messages, config=invoke_config)
-                else:
-                    response = await llm_with_tools.ainvoke(messages)
-
-                if not response.tool_calls:
-                    if not query_results:
-                        logger.warning("LLM returned no tool calls; executing fallback query from instruction")
-                        fallback_args = self._build_fallback_tool_args(instruction)
-                        fallback_result = await self._execute_single_query(
-                            search_tool,
-                            fallback_args,
-                            callbacks=callbacks,
-                        )
-                        query_results.append(fallback_result)
-
-                        if fallback_result.get("success"):
-                            return self._build_final_output(
-                                query_results=query_results,
-                                final_summary="LLM returned no tool calls; executed fallback query built from instruction.",
-                            )
-
-                    return self._build_final_output(
-                        query_results=query_results,
-                        final_summary=str(response.content or "Search completed"),
-                    )
-
-                messages.append(response)
-
-                for tool_call in response.tool_calls:
-                    tool_args = tool_call.get("args", {})
-                    query_result = await self._execute_single_query(
-                        search_tool,
-                        tool_args,
-                        callbacks=callbacks,
-                    )
-                    query_results.append(query_result)
-
-                    tool_message = ToolMessage(
-                        content=json.dumps(query_result, ensure_ascii=False, indent=2),
-                        tool_call_id=tool_call["id"],
-                    )
-                    messages.append(tool_message)
-
-            return self._build_final_output(
-                query_results=query_results,
-                final_summary="Search completed (max iterations reached)",
-            )
-
-        except Exception as e:
-            logger.error(f"Search execution failed: {e}", exc_info=True)
-            return {
-                "status": "error",
-                "queries_executed": 0,
-                "results": {},
-                "summary": f"Search failed: {str(e)}",
-                "errors": [str(e)],
-            }
 
     def _build_final_output(self, query_results: List[Dict[str, Any]], final_summary: str) -> Dict[str, Any]:
         if not query_results:

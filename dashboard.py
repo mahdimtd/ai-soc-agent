@@ -6,7 +6,8 @@ import time
 from dotenv import load_dotenv, find_dotenv
 from confluent_kafka import Consumer, KafkaError, KafkaException
 from src.config.settings import settings
-from src.soc_agents.report_agent import ReportAgent
+from src.soc_agents.streaming_wrapper_live import analyze_alert_simple_stream
+import re
 
 load_dotenv(find_dotenv())
 
@@ -29,10 +30,35 @@ def create_kafka_consumer():
         st.error("Please check your .env file and settings.")
         return None
 
-# Initialize agent once
-@st.cache_resource
-def get_report_agent():
-    return ReportAgent()
+def extract_alert_uuid(payload_text: str) -> str:
+    """Extract UUID from alert payload"""
+    try:
+        # Try JSON first
+        try:
+            data = json.loads(payload_text)
+            if isinstance(data, dict):
+                uuid = data.get("kibanaalertuuid")
+                if uuid:
+                    return str(uuid)
+        except json.JSONDecodeError:
+            pass
+        
+        # Try line by line
+        for line in payload_text.splitlines():
+            if ':' in line:
+                key, value = line.split(':', 1)
+                if key.strip().lower() == 'kibanaalertuuid':
+                    return value.strip()
+        
+        # Try regex
+        pattern = r'kibanaalertuuid:\s*([a-f0-9\-]+)'
+        match = re.search(pattern, payload_text, re.IGNORECASE)
+        if match:
+            return match.group(1)
+        
+        return "unknown"
+    except Exception:
+        return "unknown"
 
 # Auto-start section
 st.info("Waiting for new alerts... ")
@@ -40,8 +66,6 @@ consumer = create_kafka_consumer()
 
 if consumer:
     try:
-        agent = get_report_agent()
-        
         while True:
             msg = consumer.poll(1.0)
             
@@ -57,6 +81,9 @@ if consumer:
             
             raw_value = msg.value().decode('utf-8')
             
+            # Extract alert UUID for tracing
+            alert_uuid = extract_alert_uuid(raw_value)
+            
             # Create new container for each alert
             with st.container():
                 with st.expander(f"New Alert Received (Offset: {msg.offset()})", expanded=False):
@@ -64,11 +91,11 @@ if consumer:
                 
                 st.markdown("### AI Analysis Report:")
                 
-                # Use the stream method from agent
+                # Stream analysis with Langfuse tracing
                 report_placeholder = st.empty()
                 full_report = ""
                 
-                for token in agent.report_stream(raw_value):
+                for token in analyze_alert_simple_stream(raw_value, alert_uuid):
                     full_report += token
                     report_placeholder.markdown(full_report)
                 
