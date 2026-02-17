@@ -94,7 +94,11 @@ uv sync --frozen
 uv pip install streamlit
 ```
 
-4. Create `.env` in project root (see [Configuration](#configuration)).
+4. Create `.env` from the root template:
+```bash
+cp env.example .env
+```
+Then update values for your environment.
 
 5. Run the dashboard app:
 ```bash
@@ -108,6 +112,10 @@ Expected behavior:
 
 ## Configuration
 The application reads environment values from `.env` (`dotenv` + Pydantic settings).
+Start from the root template file:
+```bash
+cp env.example .env
+```
 
 ### Required Variables (Dashboard Runtime)
 | Variable | Required | Description |
@@ -150,33 +158,7 @@ The application reads environment values from `.env` (`dotenv` + Pydantic settin
 | `ES_SSL_SKIP_VERIFY` | Set `true` for self-signed certificates |
 | `ELASTIC_MCP_DOCKER_IMAGE` | Local Docker image tag for official Elastic MCP server |
 | `ELASTIC_MCP_ENFORCE_LOCAL_IMAGE` | If `true` (default), app fails fast when image is missing locally |
-
-### Example `.env`
-```dotenv
-KAFKA_BOOTSTRAP_SERVERS=localhost:9095
-KAFKA_SECURITY_PROTOCOL=SSL
-KAFKA_SSL_CA_LOCATION=/path/to/ca.crt
-KAFKA_SSL_CERT_LOCATION=/path/to/client.crt
-KAFKA_SSL_KEY_LOCATION=/path/to/client.key
-KAFKA_ALERTS_TOPIC=es_alerts_.internal.alerts-security.alerts-default-000002
-KAFKA_GROUP_ID=soc-agent-local
-
-LOG_LEVEL=INFO
-LOG_FORMAT=json
-ENVIRONMENT=development
-METRICS_ENABLED=true
-METRICS_PORT=9090
-
-Amin_RAAY_API_BASE=http://localhost:11434
-
-# Only needed for full backend search pipeline:
-ES_URL=https://localhost:9200
-ES_USERNAME2=elastic
-ES_PASSWORD2=change-me
-ES_SSL_SKIP_VERIFY=true
-ELASTIC_MCP_DOCKER_IMAGE=ai-soc-elastic-mcp:0.4.6
-ELASTIC_MCP_ENFORCE_LOCAL_IMAGE=true
-```
+Use `env.example` in the project root as the full template.
 
 ### Production Note (No Internet at Runtime)
 SearchAgent now uses the official Elastic MCP Docker server.  
