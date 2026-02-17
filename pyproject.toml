@@ -342,6 +342,7 @@ dependencies = [
     "zipp==3.23.0",
     "zstandard==0.25.0",
     "chainlit>=2.9.6",
+    "streamlit>=1.54.0",
 ]
 
 [project.optional-dependencies]

@@ -156,8 +156,10 @@ cp env.example .env
 | `ES_USERNAME2` | Elasticsearch username (fallback auth) |
 | `ES_PASSWORD2` | Elasticsearch password (fallback auth) |
 | `ES_SSL_SKIP_VERIFY` | Set `true` for self-signed certificates |
-| `ELASTIC_MCP_DOCKER_IMAGE` | Local Docker image tag for official Elastic MCP server |
-| `ELASTIC_MCP_ENFORCE_LOCAL_IMAGE` | If `true` (default), app fails fast when image is missing locally |
+| `ELASTIC_MCP_DOCKER_IMAGE` | Docker image used for official Elastic MCP server (default: `docker.elastic.co/mcp/elasticsearch:0.4.6`) |
+| `ELASTIC_MCP_SOURCE_IMAGE` | Fallback source image used for auto-setup/retag |
+| `ELASTIC_MCP_AUTO_PULL` | If `true` (default), SearchAgent auto-pulls/prepares image when missing |
+| `ELASTIC_MCP_ENFORCE_LOCAL_IMAGE` | If `true`, app fails fast when image is missing locally (strict offline mode) |
 Use `env.example` in the project root as the full template.
 
 ### Production Note (No Internet at Runtime)
@@ -168,7 +170,13 @@ For production/offline runtime, preload the image once during deployment:
 bash scripts/setup_elastic_mcp_image.sh
 ```
 
-This creates a local runtime tag (`ai-soc-elastic-mcp:0.4.6` by default), so normal app runs do not need internet.
+By default this keeps a single canonical local image tag (`docker.elastic.co/mcp/elasticsearch:0.4.6`).
+
+If you want a custom local alias/tag:
+```bash
+bash scripts/setup_elastic_mcp_image.sh docker.elastic.co/mcp/elasticsearch:0.4.6 ai-soc-elastic-mcp:0.4.6
+```
+Then set `ELASTIC_MCP_DOCKER_IMAGE=ai-soc-elastic-mcp:0.4.6`.
 
 ## Run Options
 ### 1) Dashboard app (recommended)
@@ -230,7 +238,7 @@ There is no stable offline unit-test suite in this repository yet.
 - `Prompt file not found`: verify files under `src/prompts/` were not moved.
 - SSL file validation error: confirm paths in `KAFKA_SSL_*` exist.
 - No alerts consumed: verify topic name and producer path.
-- Docker image not found for MCP: run `bash scripts/setup_elastic_mcp_image.sh` and ensure `ELASTIC_MCP_DOCKER_IMAGE` points to a local image.
+- Docker image not found for MCP: enable `ELASTIC_MCP_AUTO_PULL=true` (default) or run `bash scripts/setup_elastic_mcp_image.sh` and ensure `ELASTIC_MCP_DOCKER_IMAGE` points to an existing local/remote image.
 - Metrics port conflict: change `METRICS_PORT`.
 
 ## Contributing

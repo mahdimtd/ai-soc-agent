@@ -7,10 +7,31 @@ from .report_agent import ReportAgent
 from .triage_agent import TriageAgent
 from .search_agent import SearchAgent
 import time
-# Initialize Agents
-triage_agent = TriageAgent()
-report_agent = ReportAgent()
-search_agent = SearchAgent()
+
+_triage_agent: TriageAgent | None = None
+_report_agent: ReportAgent | None = None
+_search_agent: SearchAgent | None = None
+
+
+def _get_triage_agent() -> TriageAgent:
+    global _triage_agent
+    if _triage_agent is None:
+        _triage_agent = TriageAgent()
+    return _triage_agent
+
+
+def _get_report_agent() -> ReportAgent:
+    global _report_agent
+    if _report_agent is None:
+        _report_agent = ReportAgent()
+    return _report_agent
+
+
+def _get_search_agent() -> SearchAgent:
+    global _search_agent
+    if _search_agent is None:
+        _search_agent = SearchAgent()
+    return _search_agent
 
 # --- Nodes ---
 
@@ -28,7 +49,7 @@ def triage_node(state: MultiAgentState, config: RunnableConfig | None = None) ->
         raw_alert = state["raw_alert"]
         
         callbacks = _extract_callbacks(config)
-        triage_result = triage_agent.triage(raw_alert, callbacks=callbacks)
+        triage_result = _get_triage_agent().triage(raw_alert, callbacks=callbacks)
         end_time = time.time()
         print(f"Triage time: {end_time - start_time} seconds")
         return {
@@ -61,7 +82,7 @@ def search_node(state: MultiAgentState, config: RunnableConfig | None = None) ->
             
         print(f"--- Search Agent executing query... ---")
         callbacks = _extract_callbacks(config)
-        result_dict = search_agent.search(instruction, callbacks=callbacks)
+        result_dict = _get_search_agent().search(instruction, callbacks=callbacks)
         end_time = time.time()
         print(f"Search time: {end_time - start_time} seconds")
         return result_dict # {"elasticsearch_context": "..."}
@@ -87,7 +108,7 @@ def report_node(state: MultiAgentState, config: RunnableConfig | None = None) ->
         print(f"--- Report Agent generating analysis... (Context: {'Yes' if es_context else 'No'}) ---")
 
         callbacks = _extract_callbacks(config)
-        report_text = report_agent.report(raw_alert, es_context, callbacks=callbacks)
+        report_text = _get_report_agent().report(raw_alert, es_context, callbacks=callbacks)
         end_time = time.time()
         print(f"Report time: {end_time - start_time} seconds")
         return {

@@ -56,22 +56,26 @@ class SearchAgent:
                 "Missing Elasticsearch credentials. Set ES_API_KEY or ES_USERNAME2/ES_PASSWORD2 (or ES_USERNAME/ES_PASSWORD)."
             )
 
-        # Production-safe default: use local image tag prepared during deploy.
-        self.elastic_mcp_image = os.getenv("ELASTIC_MCP_DOCKER_IMAGE", "ai-soc-elastic-mcp:0.4.6")
+        # Default to canonical official image to avoid tag duplication/confusion.
+        self.elastic_mcp_image = os.getenv(
+            "ELASTIC_MCP_DOCKER_IMAGE",
+            "docker.elastic.co/mcp/elasticsearch:0.4.6",
+        )
+        self.elastic_mcp_source_image = os.getenv(
+            "ELASTIC_MCP_SOURCE_IMAGE",
+            "docker.elastic.co/mcp/elasticsearch:0.4.6",
+        )
+        self.auto_pull_image = self._as_bool(
+            os.getenv("ELASTIC_MCP_AUTO_PULL", "true"), default=True
+        )
         self.enforce_local_image = self._as_bool(
-            os.getenv("ELASTIC_MCP_ENFORCE_LOCAL_IMAGE", "true"), default=True
+            os.getenv("ELASTIC_MCP_ENFORCE_LOCAL_IMAGE", "false"), default=False
         )
 
         if shutil.which("docker") is None:
             raise RuntimeError("Docker is required for official Elastic MCP server but `docker` was not found.")
 
-        if self.enforce_local_image and not self._docker_image_exists(self.elastic_mcp_image):
-            raise RuntimeError(
-                f"Docker image `{self.elastic_mcp_image}` not found locally.\n"
-                "For production/offline runtime, preload image once using:\n"
-                "  bash scripts/setup_elastic_mcp_image.sh\n"
-                "or set ELASTIC_MCP_DOCKER_IMAGE to an existing local image tag."
-            )
+        self._ensure_mcp_image_available()
 
         mcp_env = {
             "ES_URL": self.es_url,
@@ -132,6 +136,72 @@ class SearchAgent:
             check=False,
         )
         return result.returncode == 0
+
+    @staticmethod
+    def _docker_pull_image(image: str) -> bool:
+        result = subprocess.run(
+            ["docker", "pull", image],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        return result.returncode == 0
+
+    @staticmethod
+    def _docker_tag_image(source: str, target: str) -> bool:
+        result = subprocess.run(
+            ["docker", "tag", source, target],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        return result.returncode == 0
+
+    def _ensure_mcp_image_available(self) -> None:
+        if self._docker_image_exists(self.elastic_mcp_image):
+            return
+
+        if self.enforce_local_image:
+            raise RuntimeError(
+                f"Docker image `{self.elastic_mcp_image}` not found locally.\n"
+                "This runtime enforces local-only MCP image.\n"
+                "Preload once with:\n"
+                f"  bash scripts/setup_elastic_mcp_image.sh {self.elastic_mcp_source_image} {self.elastic_mcp_image}\n"
+                "or set ELASTIC_MCP_DOCKER_IMAGE to an existing local image tag."
+            )
+
+        if not self.auto_pull_image:
+            raise RuntimeError(
+                f"Docker image `{self.elastic_mcp_image}` is missing and ELASTIC_MCP_AUTO_PULL=false.\n"
+                "Either set ELASTIC_MCP_AUTO_PULL=true or preload image using:\n"
+                f"  bash scripts/setup_elastic_mcp_image.sh {self.elastic_mcp_source_image} {self.elastic_mcp_image}"
+            )
+
+        logger.info(
+            "MCP image `%s` missing locally; trying automatic docker pull/setup.",
+            self.elastic_mcp_image,
+        )
+
+        # First try pulling requested image directly.
+        if self._docker_pull_image(self.elastic_mcp_image) and self._docker_image_exists(self.elastic_mcp_image):
+            return
+
+        # If requested tag is custom/local alias, pull canonical image and retag.
+        if self.elastic_mcp_source_image != self.elastic_mcp_image:
+            pulled_source = self._docker_image_exists(self.elastic_mcp_source_image) or self._docker_pull_image(
+                self.elastic_mcp_source_image
+            )
+            if pulled_source and self._docker_tag_image(self.elastic_mcp_source_image, self.elastic_mcp_image):
+                if self._docker_image_exists(self.elastic_mcp_image):
+                    return
+
+        raise RuntimeError(
+            "Failed to prepare Docker image for Elastic MCP server.\n"
+            f"Tried requested image: `{self.elastic_mcp_image}`\n"
+            f"Fallback source image: `{self.elastic_mcp_source_image}`\n"
+            "Check Docker/network access or preload manually:\n"
+            f"  bash scripts/setup_elastic_mcp_image.sh {self.elastic_mcp_source_image} {self.elastic_mcp_image}"
+        )
 
     @staticmethod
     def _parse_possible_json(payload: Any) -> Any:
