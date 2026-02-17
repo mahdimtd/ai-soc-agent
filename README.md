@@ -1,7 +1,7 @@
 # AI SOC Agent
 
 <p align="center">
-  <img src="logo.jpg" alt="AI SOC Agent Logo" width="170" />
+  <img src="img/logo.jpg" alt="AI SOC Agent Logo" width="170" />
 </p>
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)
@@ -35,7 +35,7 @@ AI SOC Agent is a Kafka-driven SOC pipeline that consumes Elasticsearch security
 - Advanced backend pipeline (`main.py`) still exists for full triage/search/report orchestration.
 
 ## Architecture
-![Flow Diagram](flow.png)
+![Flow Diagram](img/flow.png)
 
 ## How It Works
 1. `dashboard.py` starts a Streamlit UI and creates a Kafka consumer.
@@ -58,8 +58,10 @@ Note: The full LangGraph pipeline (`triage -> search -> report`) remains availab
 │   └── utils/                       # Logging, exceptions, prompt loader
 ├── infrastructure/                  # ELK + Kafka + Nginx compose stack
 ├── test/                            # Script-style integration checks
-├── flow.png                         # System flow diagram
-└── logo.jpg                         # Project logo
+├── img/
+│   ├── flow.png                     # System flow diagram
+│   └── logo.jpg                     # Project logo
+└── ...
 ```
 
 ## Prerequisites
