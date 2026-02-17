@@ -93,20 +93,20 @@ def main():
         kafka_ok, kafka_error = test_kafka_connection()
         
         if not kafka_ok:
-            log_clean(f"✗ Kafka connection failed: {kafka_error}", "ERROR")
+            log_clean(f"Kafka connection failed: {kafka_error}", "ERROR")
             sys.exit(1)
         
-        log_clean("✓ Kafka connection established", "SUCCESS")
+        log_clean("Kafka connection established", "SUCCESS")
         
         # Step 2: Test AI Agent initialization
         log_clean("Initializing LangGraph AI Agent...")
         agent_ok, agent_error = test_agent_initialization()
         
         if not agent_ok:
-            log_clean(f"✗ AI Agent initialization failed: {agent_error}", "ERROR")
+            log_clean(f"AI Agent initialization failed: {agent_error}", "ERROR")
             sys.exit(1)
         
-        log_clean("✓ LangGraph AI Agent initialized", "SUCCESS")
+        log_clean("LangGraph AI Agent initialized", "SUCCESS")
         
         # Step 3: Initialize consumer
         log_clean("Starting Kafka consumer...")
@@ -115,8 +115,8 @@ def main():
             enable_agent=True
         )
         
-        log_clean("✓ Consumer ready", "SUCCESS")
-        log_clean("✓ Waiting for new alerts...")
+        log_clean("Consumer ready", "SUCCESS")
+        log_clean("Waiting for new alerts...")
         log_clean("-" * 70)
         
         # Start consuming (blocking call)

@@ -560,12 +560,12 @@ prompt: |
   CRITICAL REMINDERS
   =========================================================================
 
-  ✓ You do NOT have access to the original alert
-  ✓ Trust ALL values in the instruction - do NOT modify them
-  ✓ Keep field names EXACTLY as provided in instruction (no schema conversion)
-  ✓ Use `.keyword` only as optional fallback for the same base field
-  ✓ Always include time range filter
-  ✓ Return structured JSON output
-  ✓ Provide meaningful summary
-  ✓ Handle errors gracefully
-  ✓ Execute multiple queries if instruction requires it
+  - You do NOT have access to the original alert
+  - Trust ALL values in the instruction - do NOT modify them
+  - Keep field names EXACTLY as provided in instruction (no schema conversion)
+  - Use `.keyword` only as optional fallback for the same base field
+  - Always include time range filter
+  - Return structured JSON output
+  - Provide meaningful summary
+  - Handle errors gracefully
+  - Execute multiple queries if instruction requires it

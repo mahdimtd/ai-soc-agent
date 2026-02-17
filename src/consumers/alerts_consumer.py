@@ -91,8 +91,8 @@ class AlertsConsumer(BaseConsumer):
             alert_uuid = extract_alert_uuid(payload_text)
 
             # Print basic info
-            clean_log("📨 New alert received")
-            clean_log(f"🚩 Alert UUID: {alert_uuid}")
+            clean_log("New alert received")
+            clean_log(f"Alert UUID: {alert_uuid}")
             clean_log(f"   Offset: {msg.offset()}")
             clean_log(f"   Partition: {msg.partition()}")
 
@@ -109,7 +109,7 @@ class AlertsConsumer(BaseConsumer):
                 return
 
             # Run AI Agent Analysis
-            clean_log("🤖 Starting AI Agent analysis...")
+            clean_log("Starting AI Agent analysis...")
 
             if not self._analyze_alert:
                 raise ProcessingError("Agent is not initialized")
@@ -120,18 +120,18 @@ class AlertsConsumer(BaseConsumer):
 
             # Display results
             clean_log("=" * 70)
-            clean_log(f"⏱️  Processing time: {elapsed:.1f}s")
+            clean_log(f"Processing time: {elapsed:.1f}s")
             clean_log("=" * 70)
             print()
             print(agent_result)
             print()
             clean_log("=" * 70)
-            clean_log("✓ Ready for next alert")
+            clean_log("Ready for next alert")
             print()
 
         except Exception as e:
             elapsed = time.time() - start_time
-            clean_log(f"❌ Error after {elapsed:.1f}s: {str(e)}")
+            clean_log(f"Error after {elapsed:.1f}s: {str(e)}")
             logger.error(
                 "processing_error",
                 offset=msg.offset(),
@@ -141,7 +141,7 @@ class AlertsConsumer(BaseConsumer):
             raise ProcessingError(f"Processing failed: {e}") from e
 
     def handle_processing_error(self, msg: Message, error: Exception) -> None:
-        clean_log(f"❌ Processing error: {str(error)}")
+        clean_log(f"Processing error: {str(error)}")
         logger.error(
             "alert_processing_error",
             topic=msg.topic(),

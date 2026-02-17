@@ -192,7 +192,7 @@ def analyze_alert_live_stream(
         # Step 1: Triage
         yield {
             "type": "status",
-            "content": "🔍 Analyzing alert type...",
+            "content": "Analyzing alert type...",
             "metadata": {"step": "triage", "alert_uuid": alert_uuid}
         }
         
@@ -200,7 +200,7 @@ def analyze_alert_live_stream(
         
         yield {
             "type": "status",
-            "content": f"✓ Alert Type: {triage_result.alert_type}",
+            "content": f"Alert Type: {triage_result.alert_type}",
             "metadata": {
                 "step": "triage_complete",
                 "alert_type": triage_result.alert_type,
@@ -213,7 +213,7 @@ def analyze_alert_live_stream(
         if triage_result.needs_query:
             yield {
                 "type": "status",
-                "content": "🔎 Querying Elasticsearch...",
+                "content": "Querying Elasticsearch...",
                 "metadata": {"step": "search"}
             }
             
@@ -225,20 +225,20 @@ def analyze_alert_live_stream(
             
             yield {
                 "type": "status",
-                "content": "✓ Context retrieved",
+                "content": "Context retrieved",
                 "metadata": {"step": "search_complete"}
             }
         else:
             yield {
                 "type": "status",
-                "content": "⏭️ No additional context needed",
+                "content": "No additional context needed",
                 "metadata": {"step": "search_skipped"}
             }
         
         # Step 3: Stream report
         yield {
             "type": "status",
-            "content": "📝 Generating security report...",
+            "content": "Generating security report...",
             "metadata": {"step": "report_start"}
         }
         
@@ -257,7 +257,7 @@ def analyze_alert_live_stream(
         # Complete
         yield {
             "type": "complete",
-            "content": "✅ Analysis complete",
+            "content": "Analysis complete",
             "metadata": {
                 "step": "done",
                 "alert_uuid": alert_uuid,

@@ -79,7 +79,7 @@ def check_config() -> None:
     click.echo(f"  Port: {settings.metrics_port}")
 
     logger.info("configuration_valid")
-    click.echo("\n✓ Configuration is valid")
+    click.echo("\nConfiguration is valid")
 
 
 @cli.command()
@@ -101,11 +101,11 @@ def test_connection(topic: str) -> None:
         metadata = consumer.list_topics(topic, timeout=10)
 
         if topic in metadata.topics:
-            click.echo(f"✓ Successfully connected to Kafka")
-            click.echo(f"✓ Topic '{topic}' exists")
+            click.echo("Successfully connected to Kafka")
+            click.echo(f"Topic '{topic}' exists")
             click.echo(f"  Partitions: {len(metadata.topics[topic].partitions)}")
         else:
-            click.echo(f"✗ Topic '{topic}' not found")
+            click.echo(f"Topic '{topic}' not found")
             click.echo(f"Available topics: {list(metadata.topics.keys())}")
 
         consumer.close()
