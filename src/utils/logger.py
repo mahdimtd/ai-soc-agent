@@ -5,10 +5,15 @@ import structlog
 
 from src.config.settings import settings
 
+_LOGGING_CONFIGURED = False
 
-def setup_logging() -> None:
+def setup_logging(force: bool = False) -> None:
     """Configure structured logging."""
-    log_level = getattr(logging, settings.log_level)
+    global _LOGGING_CONFIGURED
+    if _LOGGING_CONFIGURED and not force:
+        return
+
+    log_level = getattr(logging, settings.log_level, logging.INFO)
 
     # Configure structlog
     shared_processors = [
@@ -47,12 +52,16 @@ def setup_logging() -> None:
         format="%(message)s",
         stream=sys.stdout,
         level=log_level,
+        force=True,
     )
 
     # Reduce noise from confluent_kafka
     logging.getLogger("confluent_kafka").setLevel(logging.WARNING)
+    _LOGGING_CONFIGURED = True
 
 
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     """Get a configured logger instance."""
+    if not _LOGGING_CONFIGURED:
+        setup_logging()
     return structlog.get_logger(name)
