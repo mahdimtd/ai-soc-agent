@@ -8,7 +8,6 @@ import os
 # os.environ.pop('ALL_PROXY', None)
 # os.environ.pop('no_proxy', None)
 # os.environ.pop('NO_PROXY', None)
-
 import json
 from typing import Any, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator

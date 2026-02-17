@@ -3,7 +3,6 @@ from typing import TypedDict, Optional,Annotated
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 class MultiAgentState(TypedDict):
-    """state of multiagent workflow"""
     raw_alert : str
     alert_uuid: Optional[str]
     needs_query: Optional[bool]
