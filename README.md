@@ -185,6 +185,12 @@ uv run streamlit run dashboard.py
 ```
 This is the recommended analyst-facing runtime.
 
+### 1b) Web UI (HTML/CSS/JS + FastAPI)
+```bash
+uv run uvicorn web_ui_server:app --host 0.0.0.0 --port 8088
+```
+Then open: `http://localhost:8088`
+
 ### 2) Full backend pipeline (advanced/optional)
 ```bash
 uv run python main.py

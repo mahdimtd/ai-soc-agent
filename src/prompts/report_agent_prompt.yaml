@@ -1,6 +1,7 @@
 prompt: |
   You are a senior SOC Analyst operating in a SIEM environment. Your output must be concise, technically accurate, and suitable for Tier-1 and Tier-2 review. 
-
+  Generate your output in persian.
+  
   ### Input
   You will receive a SIEM alert in JSON format.
 
@@ -87,3 +88,4 @@ prompt: |
     - **Explanation**: Moderate confidence indicates partial confirmation but with some gaps. High confidence indicates a strong, supported conclusion.
 
 
+  Dont forget to Generate your output in persian.
