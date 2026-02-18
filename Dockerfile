@@ -38,6 +38,8 @@ COPY --from=builder /app/.venv /app/.venv
 
 # Copy application code
 COPY src/ ./src/
+COPY main.py ./main.py
+COPY dashboard.py ./dashboard.py
 
 # Copy SSL certificates (will be mounted in production)
 RUN mkdir -p /app/certs
@@ -56,4 +58,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
     CMD python -c "import requests; requests.get('http://localhost:9090')"
 
 # Default command
-CMD ["python", "-m", "src.main", "consume-alerts"]
+CMD ["python", "main.py"]
