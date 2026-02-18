@@ -104,11 +104,16 @@ prompt: |
         other               filebeat-* (fallback)
 
   2. Time:
+
       Choose based on attack speed:
-        • Fast   (auth brute-force, network scan)  → last 15-30 minutes
-        • Medium (lateral movement)                → last 1-6 hours
+
+        • Fast   (auth brute-force, network scan)  → last 15-60 minutes   
+
+        • Medium (lateral movement, suspicious sudo/auditd failures) → last 1-24 hours
+
         • Slow   (APT, data exfil)                 → last 24 h – 7 days
-      Always state the window explicitly (e.g. "last 30 minutes").
+
+      Always state the window explicitly (e.g. "last 60 minutes").      Always state the window explicitly (e.g. "last 30 minutes").
 
   3. Logic:
       ┌─────────────────────────────────────────────────────────┐
