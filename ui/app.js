@@ -1,5 +1,6 @@
 const connectBtn = document.getElementById("connect-btn");
 const disconnectBtn = document.getElementById("disconnect-btn");
+const clearBtn = document.getElementById("clear-btn");
 const dot = document.getElementById("dot");
 const connectionState = document.getElementById("connection-state");
 const statusText = document.getElementById("status-text");
@@ -11,6 +12,7 @@ const doneCount = document.getElementById("done-count");
 if (
   !connectBtn ||
   !disconnectBtn ||
+  !clearBtn ||
   !dot ||
   !connectionState ||
   !statusText ||
@@ -71,9 +73,9 @@ function applyDirectionalFormatting(reportElement) {
 }
 
 function updateReport(card) {
-  const rendered = renderMarkdown(card.buffer);
+  const rendered = renderMarkdown(buildReportContent(card));
   if (rendered === null) {
-    card.report.textContent = card.buffer;
+    card.report.textContent = buildReportContent(card);
   } else {
     card.report.innerHTML = rendered;
   }
@@ -98,13 +100,95 @@ function updateCounters() {
   doneCount.textContent = String(completed);
 }
 
+function buildReportContent(card) {
+  let content = card.reportBuffer || "";
+  if (card.chatLines.length > 0) {
+    const chatSection = card.chatLines.join("\n");
+    content = content ? `${content}\n\n---\n${chatSection}` : chatSection;
+  }
+  return content;
+}
+
+function buildInlineChatRow() {
+  const form = document.createElement("form");
+  form.className = "report-chat-form";
+  form.innerHTML = `
+    <input class="report-chat-input" type="text" placeholder="سوال خود را بپرسید..." />
+    <button type="submit" class="btn report-chat-send" aria-label="ارسال">
+      <span aria-hidden="true">➤</span>
+    </button>
+  `;
+  return form;
+}
+
+function setChatPending(card, pending) {
+  card.asking = pending;
+  card.chatInput.disabled = pending;
+  card.chatSendBtn.disabled = pending;
+}
+
+function appendInlineChatLine(card, role, text) {
+  const normalized = String(text || "").trim();
+  if (!normalized) {
+    return;
+  }
+
+  if (role === "user") {
+    card.chatLines.push(`**کاربر:** ${normalized}`);
+  } else {
+    card.chatLines.push(`**پاسخ:** ${normalized}`);
+  }
+  updateReport(card);
+}
+
+function askQuestion(alertId) {
+  const card = cards.get(alertId);
+  if (!card || card.asking) {
+    return;
+  }
+
+  const question = card.chatInput.value.trim();
+  if (!question) {
+    return;
+  }
+
+  card.chatInput.value = "";
+  appendInlineChatLine(card, "user", question);
+  setChatPending(card, true);
+  setChatPending(card, false);
+  card.chatInput.focus();
+}
+
+function addAgentReply(alertId, replyText) {
+  const card = cards.get(alertId);
+  if (!card) {
+    return;
+  }
+  appendInlineChatLine(card, "assistant", replyText);
+}
+
 function createCard(data) {
   const node = alertTemplate.content.firstElementChild.cloneNode(true);
   const title = node.querySelector(".alert-title");
   const meta = node.querySelector(".alert-meta");
   const report = node.querySelector(".report");
+  const reportWrap = node.querySelector(".report-wrap");
   const raw = node.querySelector(".raw");
   const badge = node.querySelector(".badge");
+  let chatForm = node.querySelector(".report-chat-form");
+  let chatInput = node.querySelector(".report-chat-input");
+  let chatSendBtn = node.querySelector(".report-chat-send");
+
+  if ((!chatForm || !chatInput || !chatSendBtn) && reportWrap) {
+    reportWrap.appendChild(buildInlineChatRow());
+    chatForm = node.querySelector(".report-chat-form");
+    chatInput = node.querySelector(".report-chat-input");
+    chatSendBtn = node.querySelector(".report-chat-send");
+  }
+
+  if (!report || !chatForm || !chatInput || !chatSendBtn) {
+    throw new Error("Unable to initialize per-alert chat box.");
+  }
 
   title.textContent = `Alert ${data.uuid || "unknown"}`;
   if (data.received_at) {
@@ -118,7 +202,29 @@ function createCard(data) {
   raw.textContent = data.raw_alert;
   report.textContent = "";
 
-  cards.set(data.id, { node, report, badge, buffer: "" });
+  cards.set(data.id, {
+    node,
+    report,
+    badge,
+    reportBuffer: "",
+    chatLines: [],
+    chatInput,
+    chatSendBtn,
+    asking: false,
+  });
+
+  chatForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    askQuestion(data.id);
+  });
+
+  chatInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      askQuestion(data.id);
+    }
+  });
+
   alertsContainer.prepend(node);
   updateCounters();
 }
@@ -128,7 +234,7 @@ function appendToken(data) {
   if (!card) {
     return;
   }
-  card.buffer += data.token;
+  card.reportBuffer += data.token;
   updateReport(card);
 }
 
@@ -148,10 +254,18 @@ function markError(data) {
     const card = cards.get(data.id);
     card.badge.textContent = "خطا";
     card.badge.classList.add("error");
-    card.buffer += `\n\n[Error] ${data.message}`;
+    card.reportBuffer += `\n\n[Error] ${data.message}`;
     updateReport(card);
   }
   updateStatus(data.message || "An error occurred.");
+}
+
+function clearAlerts() {
+  cards.clear();
+  completed = 0;
+  alertsContainer.innerHTML = "";
+  updateCounters();
+  updateStatus("Alerts panel cleared.");
 }
 
 function disconnect() {
@@ -224,6 +338,7 @@ function connect() {
 
 connectBtn.addEventListener("click", connect);
 disconnectBtn.addEventListener("click", disconnect);
+clearBtn.addEventListener("click", clearAlerts);
 
 updateCounters();
 window.addEventListener("error", (event) => {
@@ -234,3 +349,7 @@ window.addEventListener("error", (event) => {
 window.addEventListener("load", () => {
   connect();
 });
+
+// Helper for future backend integration:
+// call `window.addAgentReply(alertId, "answer text")` to append response in same alert box.
+window.addAgentReply = addAgentReply;

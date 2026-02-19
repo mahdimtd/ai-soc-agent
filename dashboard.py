@@ -7,7 +7,6 @@ from dotenv import load_dotenv, find_dotenv
 from confluent_kafka import Consumer, KafkaError, KafkaException
 from src.config.settings import settings
 from src.soc_agents.streaming_wrapper_live import analyze_alert_simple_stream
-import re
 
 load_dotenv(find_dotenv())
 
